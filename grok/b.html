@@ -1,36 +1,46 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8">
-<title>3D Forest - Ecotope Rules</title>
-<style>
-  body { margin: 0; overflow: hidden; background: #87ceeb; }
-  canvas { display: block; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Three.js Ecotope Forest</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #87CEEB; }
+    canvas { display: block; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
 </head>
 <body>
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-  }
-}
-</script>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-// ========== シーン設定 ==========
+// ========== 設定 ==========
+const TERRAIN_SIZE = 180;
+const SEGMENTS = 90;
+const TREE_COUNT = 120;
+const BUSH_COUNT = 180;
+const GRASS_COUNT = 800;
+const ROCK_COUNT = 60;
+
+// ========== シーン初期化 ==========
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87ceeb);
-scene.fog = new THREE.Fog(0x87ceeb, 40, 180);
+scene.background = new THREE.Color(0x87CEEB);
+scene.fog = new THREE.Fog(0x87CEEB, 40, 160);
 
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 500);
-camera.position.set(0, 25, 55);
+camera.position.set(0, 40, 70);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
@@ -38,41 +48,44 @@ document.body.appendChild(renderer.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.05;
-controls.maxPolarAngle = Math.PI / 2.1;
+controls.maxPolarAngle = Math.PI / 2 - 0.05;
+controls.minDistance = 15;
+controls.maxDistance = 180;
 
-// ========== ライト ==========
-const ambient = new THREE.AmbientLight(0x666666, 0.6);
+// ========== ライティング ==========
+const ambient = new THREE.AmbientLight(0xffffff, 0.45);
 scene.add(ambient);
 
-const hemi = new THREE.HemisphereLight(0x87ceeb, 0x444422, 0.4);
-scene.add(hemi);
-
-const sun = new THREE.DirectionalLight(0xfff5e1, 1.3);
-sun.position.set(60, 80, 40);
+const sun = new THREE.DirectionalLight(0xfff5e0, 1.6);
+sun.position.set(60, 100, 40);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.near = 1;
-sun.shadow.camera.far = 300;
-sun.shadow.camera.left = -120;
-sun.shadow.camera.right = 120;
-sun.shadow.camera.top = 120;
-sun.shadow.camera.bottom = -120;
+sun.shadow.camera.far = 250;
+sun.shadow.camera.left = -100;
+sun.shadow.camera.right = 100;
+sun.shadow.camera.top = 100;
+sun.shadow.camera.bottom = -100;
 sun.shadow.bias = -0.0005;
 scene.add(sun);
 
-// ========== ノイズ地形 ==========
+// ========== 高さ関数（エコトープ基礎） ==========
 function getHeight(x, z) {
-  const nx = x * 0.012;
-  const nz = z * 0.012;
   let h = 0;
-  h += Math.sin(nx * 2.5) * Math.cos(nz * 2.2) * 9;
-  h += Math.sin(nx * 5.5 + 0.7) * Math.sin(nz * 4.8) * 4.5;
-  h += Math.sin(nx * 11) * Math.cos(nz * 9.5 + 1.2) * 2;
-  h += Math.sin(nx * 18 + nz * 14) * 1.2;
+  let amp = 12;
+  let freq = 0.035;
+  for (let i = 0; i < 4; i++) {
+    h += Math.sin(x * freq + i * 0.7) * Math.cos(z * freq * 0.9 + i * 1.3) * amp;
+    amp *= 0.52;
+    freq *= 1.95;
+  }
+  // 中心からやや下がる減衰（島っぽく）
+  const dist = Math.sqrt(x * x + z * z);
+  h *= Math.max(0.3, 1 - dist / (TERRAIN_SIZE * 0.7));
   return h;
 }
 
-function getSlope(x, z, delta = 2) {
+function getSlope(x, z, delta = 1.5) {
   const h = getHeight(x, z);
   const hx = getHeight(x + delta, z);
   const hz = getHeight(x, z + delta);
@@ -81,181 +94,156 @@ function getSlope(x, z, delta = 2) {
   return Math.sqrt(dx * dx + dz * dz);
 }
 
-// 地形生成
-const terrainSize = 220;
-const segments = 128;
-const terrainGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, segments, segments);
-terrainGeo.rotateX(-Math.PI / 2);
+// ========== 地形生成 ==========
+function createTerrain() {
+  const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, SEGMENTS, SEGMENTS);
+  geo.rotateX(-Math.PI / 2);
 
-const pos = terrainGeo.attributes.position;
-const colors = [];
-
-for (let i = 0; i < pos.count; i++) {
-  const x = pos.getX(i);
-  const z = pos.getZ(i);
-  const y = getHeight(x, z);
-  pos.setY(i, y);
-}
-
-terrainGeo.computeVertexNormals();
-const normals = terrainGeo.attributes.normal;
-
-for (let i = 0; i < pos.count; i++) {
-  const y = pos.getY(i);
-  const ny = normals.getY(i);
+  const positions = geo.attributes.position;
+  const colors = [];
   const color = new THREE.Color();
 
-  if (ny < 0.55) {
-    // 急斜面 → 岩
-    color.setHex(0x8a8a8a);
-  } else if (y < -6) {
-    color.setHex(0x1e6b1e); // 谷底の濃い緑
-  } else if (y < 2) {
-    color.setHex(0x32a832);
-  } else if (y < 8) {
-    color.setHex(0x6b8e23);
-  } else {
-    color.setHex(0xa08060); // 高地は茶色っぽく
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i);
+    const z = positions.getZ(i);
+    const y = getHeight(x, z);
+    positions.setY(i, y);
+
+    // 標高による色（低地緑 → 高地茶）
+    const t = THREE.MathUtils.clamp((y + 8) / 20, 0, 1);
+    color.setHSL(0.28 - t * 0.08, 0.45 - t * 0.15, 0.35 + t * 0.1);
+    colors.push(color.r, color.g, color.b);
   }
-  colors.push(color.r, color.g, color.b);
+
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.92,
+    metalness: 0.02
+  });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  mesh.castShadow = false;
+  scene.add(mesh);
+  return mesh;
 }
 
-terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-terrainGeo.computeVertexNormals();
-
-const terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-const terrain = new THREE.Mesh(terrainGeo, terrainMat);
-terrain.receiveShadow = true;
-scene.add(terrain);
+createTerrain();
 
 // ========== 植生・岩の配置（エコトープ規則） ==========
-const dummy = new THREE.Object3D();
+function placeObjects() {
+  // 木
+  const trunkGeo = new THREE.CylinderGeometry(0.35, 0.5, 6, 8);
+  const leafGeo = new THREE.ConeGeometry(2.2, 5.5, 8);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6B4226, roughness: 1 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d7a3a, roughness: 0.85 });
 
-// 樹木
-const treeCount = 180;
-const trunkGeo = new THREE.CylinderGeometry(0.25, 0.4, 4, 7);
-const canopyGeo = new THREE.ConeGeometry(2.2, 5.5, 8);
-const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5c3a21 });
-const canopyMat = new THREE.MeshLambertMaterial({ color: 0x2d6a2d });
+  const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, TREE_COUNT);
+  const leafInst = new THREE.InstancedMesh(leafGeo, leafMat, TREE_COUNT);
+  trunkInst.castShadow = leafInst.castShadow = true;
+  trunkInst.receiveShadow = leafInst.receiveShadow = true;
 
-const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
-const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, treeCount);
-trunks.castShadow = trunks.receiveShadow = true;
-canopies.castShadow = canopies.receiveShadow = true;
+  const dummy = new THREE.Object3D();
+  let placed = 0;
+  for (let attempts = 0; attempts < TREE_COUNT * 8 && placed < TREE_COUNT; attempts++) {
+    const x = (Math.random() - 0.5) * TERRAIN_SIZE * 0.85;
+    const z = (Math.random() - 0.5) * TERRAIN_SIZE * 0.85;
+    const h = getHeight(x, z);
+    const slope = getSlope(x, z);
+    // 中標高・緩斜面を好む
+    if (h > -2 && h < 10 && slope < 0.55 && Math.random() < 0.65) {
+      dummy.position.set(x, h, z);
+      dummy.rotation.y = Math.random() * Math.PI * 2;
+      dummy.scale.setScalar(0.8 + Math.random() * 0.6);
+      dummy.updateMatrix();
+      trunkInst.setMatrixAt(placed, dummy.matrix);
 
-let placed = 0;
-let attempts = 0;
-while (placed < treeCount && attempts < 8000) {
-  attempts++;
-  const x = (Math.random() - 0.5) * terrainSize * 0.9;
-  const z = (Math.random() - 0.5) * terrainSize * 0.9;
-  const elev = getHeight(x, z);
-  const slope = getSlope(x, z);
-
-  // 樹木のエコトープ規則
-  if (elev > -8 && elev < 10 && slope < 0.55 && Math.random() < 0.35) {
-    const s = 0.7 + Math.random() * 0.8;
-    dummy.position.set(x, elev, z);
-    dummy.scale.set(s, s, s);
-    dummy.rotation.y = Math.random() * Math.PI * 2;
-    dummy.updateMatrix();
-    trunks.setMatrixAt(placed, dummy.matrix);
-
-    dummy.position.y += 2.2 * s;
-    dummy.updateMatrix();
-    canopies.setMatrixAt(placed, dummy.matrix);
-    placed++;
+      dummy.position.y += 4.2 * dummy.scale.y;
+      dummy.updateMatrix();
+      leafInst.setMatrixAt(placed, dummy.matrix);
+      placed++;
+    }
   }
-}
-trunks.instanceMatrix.needsUpdate = true;
-canopies.instanceMatrix.needsUpdate = true;
-scene.add(trunks, canopies);
+  trunkInst.count = leafInst.count = placed;
+  scene.add(trunkInst, leafInst);
 
-// 低木
-const shrubCount = 220;
-const shrubGeo = new THREE.ConeGeometry(1.2, 2.2, 6);
-const shrubMat = new THREE.MeshLambertMaterial({ color: 0x3a7a3a });
-const shrubs = new THREE.InstancedMesh(shrubGeo, shrubMat, shrubCount);
-shrubs.castShadow = shrubs.receiveShadow = true;
+  // 低木
+  const bushGeo = new THREE.SphereGeometry(1.1, 7, 5);
+  const bushMat = new THREE.MeshStandardMaterial({ color: 0x3a8c4a, roughness: 0.9 });
+  const bushInst = new THREE.InstancedMesh(bushGeo, bushMat, BUSH_COUNT);
+  bushInst.castShadow = bushInst.receiveShadow = true;
 
-placed = 0; attempts = 0;
-while (placed < shrubCount && attempts < 6000) {
-  attempts++;
-  const x = (Math.random() - 0.5) * terrainSize * 0.92;
-  const z = (Math.random() - 0.5) * terrainSize * 0.92;
-  const elev = getHeight(x, z);
-  const slope = getSlope(x, z);
-
-  if (elev > -10 && elev < 12 && slope < 0.7 && Math.random() < 0.45) {
-    const s = 0.6 + Math.random() * 0.7;
-    dummy.position.set(x, elev + 0.8 * s, z);
-    dummy.scale.set(s, s, s);
-    dummy.rotation.y = Math.random() * Math.PI * 2;
-    dummy.updateMatrix();
-    shrubs.setMatrixAt(placed, dummy.matrix);
-    placed++;
+  placed = 0;
+  for (let attempts = 0; attempts < BUSH_COUNT * 6 && placed < BUSH_COUNT; attempts++) {
+    const x = (Math.random() - 0.5) * TERRAIN_SIZE * 0.9;
+    const z = (Math.random() - 0.5) * TERRAIN_SIZE * 0.9;
+    const h = getHeight(x, z);
+    const slope = getSlope(x, z);
+    if (h > -6 && h < 6 && slope < 0.7 && Math.random() < 0.5) {
+      dummy.position.set(x, h + 0.4, z);
+      dummy.scale.setScalar(0.6 + Math.random() * 0.7);
+      dummy.updateMatrix();
+      bushInst.setMatrixAt(placed, dummy.matrix);
+      placed++;
+    }
   }
-}
-shrubs.instanceMatrix.needsUpdate = true;
-scene.add(shrubs);
+  bushInst.count = placed;
+  scene.add(bushInst);
 
-// 草
-const grassCount = 1200;
-const grassGeo = new THREE.ConeGeometry(0.15, 0.8, 4);
-const grassMat = new THREE.MeshLambertMaterial({ color: 0x4caf50 });
-const grasses = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
-grasses.castShadow = true;
+  // 草（薄いボックス）
+  const grassGeo = new THREE.BoxGeometry(0.15, 0.8, 0.15);
+  const grassMat = new THREE.MeshStandardMaterial({ color: 0x4caf50, roughness: 1 });
+  const grassInst = new THREE.InstancedMesh(grassGeo, grassMat, GRASS_COUNT);
+  grassInst.receiveShadow = true;
 
-placed = 0; attempts = 0;
-while (placed < grassCount && attempts < 15000) {
-  attempts++;
-  const x = (Math.random() - 0.5) * terrainSize * 0.95;
-  const z = (Math.random() - 0.5) * terrainSize * 0.95;
-  const elev = getHeight(x, z);
-  const slope = getSlope(x, z);
-
-  // 草は緩斜面・低〜中標高を好む
-  if (slope < 0.5 && elev < 9 && Math.random() < (elev < 0 ? 0.7 : 0.4)) {
-    const s = 0.5 + Math.random() * 0.8;
-    dummy.position.set(x, elev + 0.3 * s, z);
-    dummy.scale.set(s, s, s);
-    dummy.rotation.y = Math.random() * Math.PI * 2;
-    dummy.updateMatrix();
-    grasses.setMatrixAt(placed, dummy.matrix);
-    placed++;
+  placed = 0;
+  for (let attempts = 0; attempts < GRASS_COUNT * 3 && placed < GRASS_COUNT; attempts++) {
+    const x = (Math.random() - 0.5) * TERRAIN_SIZE * 0.95;
+    const z = (Math.random() - 0.5) * TERRAIN_SIZE * 0.95;
+    const h = getHeight(x, z);
+    const slope = getSlope(x, z);
+    if (slope < 0.9 && Math.random() < 0.7) {
+      dummy.position.set(x, h + 0.3, z);
+      dummy.rotation.y = Math.random() * Math.PI;
+      dummy.scale.set(1, 0.6 + Math.random() * 0.8, 1);
+      dummy.updateMatrix();
+      grassInst.setMatrixAt(placed, dummy.matrix);
+      placed++;
+    }
   }
-}
-grasses.instanceMatrix.needsUpdate = true;
-scene.add(grasses);
+  grassInst.count = placed;
+  scene.add(grassInst);
 
-// 岩
-const rockCount = 80;
-const rockGeo = new THREE.DodecahedronGeometry(1, 0);
-const rockMat = new THREE.MeshLambertMaterial({ color: 0x888888 });
-const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
-rocks.castShadow = rocks.receiveShadow = true;
+  // 岩
+  const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x7a7a7a, roughness: 0.95 });
+  const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, ROCK_COUNT);
+  rockInst.castShadow = rockInst.receiveShadow = true;
 
-placed = 0; attempts = 0;
-while (placed < rockCount && attempts < 4000) {
-  attempts++;
-  const x = (Math.random() - 0.5) * terrainSize * 0.9;
-  const z = (Math.random() - 0.5) * terrainSize * 0.9;
-  const elev = getHeight(x, z);
-  const slope = getSlope(x, z);
-
-  // 岩は急斜面または高標高
-  if ((slope > 0.6 || elev > 8) && Math.random() < 0.4) {
-    const s = 0.6 + Math.random() * 1.8;
-    dummy.position.set(x, elev + 0.4 * s, z);
-    dummy.scale.set(s, s * (0.7 + Math.random() * 0.6), s);
-    dummy.rotation.set(Math.random(), Math.random(), Math.random());
-    dummy.updateMatrix();
-    rocks.setMatrixAt(placed, dummy.matrix);
-    placed++;
+  placed = 0;
+  for (let attempts = 0; attempts < ROCK_COUNT * 10 && placed < ROCK_COUNT; attempts++) {
+    const x = (Math.random() - 0.5) * TERRAIN_SIZE * 0.8;
+    const z = (Math.random() - 0.5) * TERRAIN_SIZE * 0.8;
+    const h = getHeight(x, z);
+    const slope = getSlope(x, z);
+    // 急斜面または高標高を好む
+    if ((slope > 0.45 || h > 8) && Math.random() < 0.4) {
+      dummy.position.set(x, h + 0.3, z);
+      dummy.rotation.set(Math.random(), Math.random(), Math.random());
+      dummy.scale.setScalar(0.5 + Math.random() * 1.2);
+      dummy.updateMatrix();
+      rockInst.setMatrixAt(placed, dummy.matrix);
+      placed++;
+    }
   }
+  rockInst.count = placed;
+  scene.add(rockInst);
 }
-rocks.instanceMatrix.needsUpdate = true;
-scene.add(rocks);
+
+placeObjects();
 
 // ========== アニメーション ==========
 function animate() {

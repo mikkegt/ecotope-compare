@@ -28,8 +28,12 @@
   .empty { display: grid; place-items: center; color: var(--sub); }
   .note { margin: 14px 0 0; font-size: 14px; color: var(--sub); }
   .more { margin-top: 24px; }
+  .again { margin-top: 36px; }
   .more pre { margin-top: 8px; }
   .lead { max-width: 60em; margin: 12px 0 0; }
+  table { max-width: 60em; border-collapse: collapse; font-size: 15px; }
+  th, td { padding: 8px 14px 8px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  td:first-child { white-space: nowrap; font-weight: 600; }
   .lead + ul { max-width: 60em; margin: 8px 0 0; padding-left: 1.4em; }
   .how { margin: 8px 0 0; font-size: 15px; }
   .diff { max-width: 60em; margin: 16px 0 0; padding-left: 14px; border-left: 3px solid var(--line); }
@@ -41,21 +45,33 @@
 <main>
 <h1>「エコトープ規則」で3Dの森は変わるか</h1>
 
-<p class="lead">AIに3Dの植物を生やしてもらうとき、「エコトープ規則を使って」と指示するとリアルな空間になる、という投稿をXで見かけました。ほんとうかどうかを、指示のないプロンプトA、指示と説明のあるプロンプトB、言葉だけを足したプロンプトCで確かめました。</p>
+<p class="lead">AIに3Dの植物を生やしてもらうとき、「エコトープ規則を使って」と指示するとリアルな空間になる、という投稿をXで見かけました。ほんとうかどうかを、4つのAIと3種類のプロンプトで確かめました。</p>
+
+<h2>比べ方</h2>
+<table>
+  <tr><th>比較</th><th>プロンプトの違い</th><th>分かること</th></tr>
+  <tr><td>AとB</td><td>Bは、Aに「エコトープ規則を使ってください。」の1行を足しただけ</td><td>「エコトープ規則」という言葉だけの効果。投稿の検証にあたる比較</td></tr>
+  <tr><td>AとC</td><td>Cは、「エコトープ規則」に加えて「生態系や地形条件に基づいたリアルな分布に」と説明</td><td>言葉と説明を合わせた効果</td></tr>
+</table>
+<p class="lead">見たのは次の2点です。</p>
+<ul>
+  <li>置き方：標高や傾斜など、何を条件に植物を置いているか。AIが書いたコードを読んで調べました。</li>
+  <li>見た目：木の形や作り込みがリアルになったか。画面を見て判断しました。</li>
+</ul>
 
 <h2>結果：半分ほんと</h2>
-<p class="lead">植物の置き方は、4つのAIとも変わりました。見た目のリアルさは、指示の有無よりもAIによる差のほうが大きく出ました。</p>
+<p class="lead">「エコトープ規則」の1行だけで、植物の置き方は4つのAIとも変わりました。見た目がリアルになったとは言えませんでした。</p>
 <ul>
-  <li>変わったこと：Bでは、標高や傾斜など、植物を置き分ける条件が増えました。水分まで考えていたのはClaude、Gemini、ChatGPT、日当たりまで考えていたのはClaudeとChatGPTでした。画面で違いがいちばん分かりやすかったのはChatGPTでした。</li>
-  <li>変わらなかったこと：木の作り込みは、Bで良くなったとは言えませんでした。Geminiの木は角ばったまま、ChatGPTの木は丸くなっても単純な形のままで、Grokの木はBのほうが単純な形でした。</li>
-  <li>言葉だけの効果：「エコトープ規則を使ってください」とだけ足したプロンプトCでも、4つのAIとも置き方がBに近くなりました。Geminiは標高・傾斜・湿度、Grokは標高・傾斜、ClaudeとChatGPTは標高・傾斜・水分・日照などで植物を置き分けました。</li>
+  <li>置き方は変わった：Bでは、植物を置き分ける条件が増えました。Geminiは標高・傾斜・湿度、Grokは標高・傾斜、ClaudeとChatGPTは標高・傾斜・水分・日照などを使っていました。</li>
+  <li>見た目は変わったと言えない：Bでも、GeminiとChatGPTの木は角ばったままで、Grokの木はAより単純な形になりました。ClaudeはAの時点で自然に見えました。見た目のリアルさは、指示の有無よりもAIによる差のほうが大きく出ました。</li>
+  <li>説明を足した効果は小さい：Cで使っていた条件の種類は、Bとほとんど同じでした。</li>
   <li>分からないこと：どのプロンプトもAIごとに1つの結果を比べただけなので、作り直しても同じ傾向になるかは確かめていません。</li>
 </ul>
 
 <h2>プロンプト</h2>
 <div class="pair">
   <div>
-    <h3>プロンプトA</h3>
+    <h3>A（指示なし）</h3>
 <pre>Three.jsを使って、単一のHTMLファイルで動作する3Dの森のシーンを作成してください。
 
 【条件】
@@ -65,20 +81,7 @@
 - 外部テクスチャや外部アセットは使わず、コードのみで生成する</pre>
   </div>
   <div>
-    <h3>プロンプトB</h3>
-<pre>Three.jsを使って、単一のHTMLファイルで動作する3Dの森のシーンを作成してください。
-植生の配置には「エコトープ規則（ecotope rules）」を用いて、生態系や地形条件に基づいたリアルな分布にしてください。
-
-【条件】
-- 起伏のある地形（丘と谷）を作り、その上に木・低木・草・岩を配置する
-- 太陽光（DirectionalLight）と影、環境光、フォグを設定して雰囲気を出す
-- OrbitControlsでカメラを自由に動かせるようにする
-- 外部テクスチャや外部アセットは使わず、コードのみで生成する</pre>
-  </div>
-</div>
-<div class="more">
-  <h3>プロンプトC</h3>
-  <p class="how">プロンプトBには「生態系や地形条件に基づいたリアルな分布に」という説明も入っていました。「エコトープ規則」という言葉だけの効果を見るため、プロンプトAに1行だけ足したプロンプトCも試しました。</p>
+    <h3>B（エコトープ規則）</h3>
 <pre>Three.jsを使って、単一のHTMLファイルで動作する3Dの森のシーンを作成してください。
 エコトープ規則を使ってください。
 
@@ -87,52 +90,69 @@
 - 太陽光（DirectionalLight）と影、環境光、フォグを設定して雰囲気を出す
 - OrbitControlsでカメラを自由に動かせるようにする
 - 外部テクスチャや外部アセットは使わず、コードのみで生成する</pre>
+  </div>
 </div>
+<div class="more">
+  <h3>C（エコトープ規則＋説明）</h3>
+<pre>Three.jsを使って、単一のHTMLファイルで動作する3Dの森のシーンを作成してください。
+植生の配置には「エコトープ規則（ecotope rules）」を用いて、生態系や地形条件に基づいたリアルな分布にしてください。
+
+【条件】
+- 起伏のある地形（丘と谷）を作り、その上に木・低木・草・岩を配置する
+- 太陽光（DirectionalLight）と影、環境光、フォグを設定して雰囲気を出す
+- OrbitControlsでカメラを自由に動かせるようにする
+- 外部テクスチャや外部アセットは使わず、コードのみで生成する</pre>
+</div>
+<p class="note">Aの「自然に配置する」は、Cでは「配置する」になっています。</p>
 <p class="note">AIごとの料金プラン、モデル、考える量の設定は揃えていません。Claude、Gemini、Grokは、作り直しなしの1回目の結果です。同じプロンプトでも、作り直すと結果は変わります。映像の下の説明は、AIが書いたコードを読んでまとめました。</p>
 
 <h2>Claude<small>Opus 5.6（中）・Max 5xプラン</small></h2>
 <div class="pair">
-  <div><h3>A</h3><div class="view" data-src="claude/a"></div><p class="how">木は3種類。高い場所ほど針葉樹を増やし、急斜面を避け、低木は林の縁、シダは森の中と水辺に多く置いていました。指示がなくても、生態に沿った置き方がある程度入っていました。</p></div>
-  <div><h3>B</h3><div class="view" data-src="claude/b"></div><p class="how">木は5種類。標高・傾斜・水分・日照の適した範囲を種ごとに決め、いちばん足りない条件で育ちやすさを決めていました。水分は地形から水の集まり方を計算して求め、下草の条件には木が作る日陰も加えていました。</p></div>
+  <div><h3>A（指示なし）</h3><div class="view" data-src="claude/a"></div><p class="how">木は3種類。高い場所ほど針葉樹を増やし、急斜面を避け、低木は林の縁、シダは森の中と水辺に多く置いていました。指示がなくても、生態に沿った置き方がある程度入っていました。</p></div>
+  <div><h3>B（エコトープ規則）</h3><div class="view" data-src="claude/b"></div><p class="how">木は5種類。標高・傾斜・水分・日照に、周囲との高低差と林の開け具合を加えて、水辺、谷底の広葉樹林、北斜面の針葉樹林、南斜面の明るい林、尾根のマツ林、草地、岩場の7つに分けていました。下草には木が作る日陰も反映していました。</p></div>
 </div>
-<p class="diff">置き方の根拠は大きく増えました。ただしAも自然に見えるので、最初の画面だけでは差が分かりにくい結果でした。</p>
-<div class="pair more">
-  <div><h3>C（言葉だけ）</h3><div class="view" data-src="claude/c"></div></div>
-  <div><p class="how">木は5種類。標高・傾斜・水分・日照に、周囲との高低差と林の開け具合を加えて、水辺、谷底の広葉樹林、北斜面の針葉樹林、南斜面の明るい林、尾根のマツ林、草地、岩場の7つに分けていました。下草には木が作る日陰も反映していました。</p><p class="diff">説明がなくても、Bと同じくらい細かい条件で置き分けていました。Aも自然に見えるので、見た目のリアルさの差は、最初の画面だけでは分かりにくい結果でした。</p></div>
+<p class="diff">AとBの違い：1行足しただけで、置き分ける条件が大きく増えました。ただしAも自然に見えるので、見た目のリアルさの差は、最初の画面だけでは分かりにくい結果でした。</p>
+<div class="pair again">
+  <div><h3>A（指示なし・上と同じ映像）</h3><div class="view" data-src="claude/a"></div></div>
+  <div><h3>C（エコトープ規則＋説明）</h3><div class="view" data-src="claude/c"></div><p class="how">木は5種類。標高・傾斜・水分・日照の適した範囲を種ごとに決め、いちばん足りない条件で育ちやすさを決めていました。水分は地形から水の集まり方を計算して求め、下草の条件には木が作る日陰も加えていました。</p></div>
 </div>
+<p class="diff">AとCの違い：置き分ける条件は、Bと同じくらい細かくなりました。見た目の差は、Bと同じように分かりにくい結果でした。</p>
 
 <h2>Gemini<small>Helium・Google AI Plusプラン</small></h2>
 <div class="pair">
-  <div><h3>A</h3><div class="view" data-src="gemini/a"></div><p class="how">急斜面を避けるほかは、木の種類も場所もほぼ乱数で決めていました。</p></div>
-  <div><h3>B</h3><div class="view" data-src="gemini/b"></div><p class="how">標高・傾斜・湿度で、谷・中腹・尾根・急斜面の4つに分けていました。広葉樹を選ぶ確率は、谷で85%、中腹で48%、尾根で14%でした。</p></div>
+  <div><h3>A（指示なし）</h3><div class="view" data-src="gemini/a"></div><p class="how">急斜面を避けるほかは、木の種類も場所もほぼ乱数で決めていました。</p></div>
+  <div><h3>B（エコトープ規則）</h3><div class="view" data-src="gemini/b"></div><p class="how">標高・傾斜・湿度から、谷の湿地、広葉樹の緩斜面、針葉樹の高地、急斜面と尾根の岩場の4つに分けていました。木のまわりに低木を寄せる規則も入っていました。</p></div>
 </div>
-<p class="diff">ほぼ乱数だった置き方が、環境に合わせた置き方に変わりました。木の形はAもBも角ばっていて、ゲームのような見た目は変わりませんでした。</p>
-<div class="pair more">
-  <div><h3>C（言葉だけ）</h3><div class="view" data-src="gemini/c"></div></div>
-  <div><p class="how">説明がなくても、標高・傾斜・湿度から、谷の湿地、広葉樹の緩斜面、針葉樹の高地、急斜面と尾根の岩場の4つに分けていました。木のまわりに低木を寄せる規則も入っていました。</p><p class="diff">置き方は、AよりBに近い結果でした。Geminiでは、「エコトープ規則」という言葉だけでも置き方が変わりました。</p></div>
+<p class="diff">AとBの違い：ほぼ乱数だった置き方が、環境に合わせた置き方に変わりました。木の形は角ばっていて、ゲームのような見た目は変わりませんでした。</p>
+<div class="pair again">
+  <div><h3>A（指示なし・上と同じ映像）</h3><div class="view" data-src="gemini/a"></div></div>
+  <div><h3>C（エコトープ規則＋説明）</h3><div class="view" data-src="gemini/c"></div><p class="how">標高・傾斜・湿度で、谷・中腹・尾根・急斜面の4つに分けていました。広葉樹を選ぶ確率は、谷で85%、中腹で48%、尾根で14%でした。</p></div>
 </div>
+<p class="diff">AとCの違い：環境に合わせた置き方に変わり、使った条件はBと同じ標高・傾斜・湿度でした。木の形は角ばったままでした。</p>
 
 <h2>Grok<small>Grok 4.7（Grok自身の回答による）・Proプラン</small></h2>
 <div class="pair">
-  <div><h3>A</h3><div class="view" data-src="grok/a"></div><p class="how">木は標高が中くらいの場所だけに置いていました。低木と草は低すぎる場所を避けるだけで、傾斜は見ていませんでした。</p></div>
-  <div><h3>B</h3><div class="view" data-src="grok/b"></div><p class="how">標高に加えて傾斜も条件にしていました。岩は急斜面か高い場所に置き、草は低い場所ほど多くしていました。地面の色は、標高に加えて傾斜でも変えていました。</p></div>
+  <div><h3>A（指示なし）</h3><div class="view" data-src="grok/a"></div><p class="how">木は標高が中くらいの場所だけに置いていました。低木と草は低すぎる場所を避けるだけで、傾斜は見ていませんでした。</p></div>
+  <div><h3>B（エコトープ規則）</h3><div class="view" data-src="grok/b"></div><p class="how">標高と傾斜を条件にしていました。木は標高が中くらいのゆるい斜面、低木は低めの場所、岩は急斜面か高い場所に置いていました。草は急斜面を避けるだけでした。</p></div>
 </div>
-<p class="diff">条件は増えましたが、水分・日当たり・木と下草の関係はBにもなく、木の種類はAもBも1つでした。見た目のリアルさが増したとは言いにくい結果でした。</p>
-<div class="pair more">
-  <div><h3>C（言葉だけ）</h3><div class="view" data-src="grok/c"></div></div>
-  <div><p class="how">標高と傾斜を条件にしていました。木は標高が中くらいのゆるい斜面、低木は低めの場所、岩は急斜面か高い場所に置いていました。草は急斜面を避けるだけでした。</p><p class="diff">条件の種類はBと同じで、Aにはなかった傾斜が入りました。木は1種類の単純な円錐で、見た目のリアルさは増しませんでした。</p></div>
+<p class="diff">AとBの違い：Aにはなかった傾斜が条件に入りました。木は段のない単純な円錐になり、見た目のリアルさは増しませんでした。</p>
+<div class="pair again">
+  <div><h3>A（指示なし・上と同じ映像）</h3><div class="view" data-src="grok/a"></div></div>
+  <div><h3>C（エコトープ規則＋説明）</h3><div class="view" data-src="grok/c"></div><p class="how">標高に加えて傾斜も条件にしていました。岩は急斜面か高い場所に置き、草は低い場所ほど多くしていました。地面の色は、標高に加えて傾斜でも変えていました。</p></div>
 </div>
+<p class="diff">AとCの違い：使った条件はBと同じ標高と傾斜でした。水分や日当たりは入っておらず、見た目のリアルさが増したとは言いにくい結果でした。</p>
 
 <h2>ChatGPT<small>Sol 6.2（中）</small></h2>
 <div class="pair">
-  <div><h3>A</h3><div class="view" data-src="chatgpt/a"></div><p class="how">木は針葉樹と広葉樹の2種類。小道の上を避け、木どうしの間隔をあけるほかは、種類も場所もほぼ乱数で決めていました。標高や傾斜は見ていませんでした。</p></div>
-  <div><h3>B</h3><div class="view" data-src="chatgpt/b"></div><p class="how">標高・傾斜・水分・日照から、谷底の湿地、広葉樹林、針葉樹林、乾いた草地、急斜面の岩場の5つに分けていました。木の種類や密度、低木、草、岩の量を、区分ごとに変えていました。</p></div>
+  <div><h3>A（指示なし）</h3><div class="view" data-src="chatgpt/a"></div><p class="how">木は針葉樹と広葉樹の2種類。小道の上を避け、木どうしの間隔をあけるほかは、種類も場所もほぼ乱数で決めていました。標高や傾斜は見ていませんでした。</p></div>
+  <div><h3>B（エコトープ規則）</h3><div class="view" data-src="chatgpt/b"></div><p class="how">標高・傾斜・水分・日照から、針葉樹、広葉樹、低木、草、岩の育ちやすさや置きやすさを場所ごとに計算していました。木の陰になる場所では、低木と草を減らしていました。</p></div>
 </div>
-<p class="diff">最初の画面を見るだけで違いが分かる結果でした。川沿いの低い場所に広葉樹、高い斜面に針葉樹が集まっていました。木は単純な形のままですが、Bでは角が取れて丸くなりました。</p>
-<div class="pair more">
-  <div><h3>C（言葉だけ）</h3><div class="view" data-src="chatgpt/c"></div></div>
-  <div><p class="how">標高・傾斜・水分・日照から、針葉樹、広葉樹、低木、草、岩の育ちやすさや置きやすさを場所ごとに計算していました。木の陰になる場所では、低木と草を減らしていました。</p><p class="diff">条件の種類はBと同じで、木の陰の影響はCだけに入っていました。木の形はAと同じように角ばっていました。</p></div>
+<p class="diff">AとBの違い：ほぼ乱数だった置き方が、環境に合わせた置き方に変わりました。木の形はAと同じように角ばっていました。</p>
+<div class="pair again">
+  <div><h3>A（指示なし・上と同じ映像）</h3><div class="view" data-src="chatgpt/a"></div></div>
+  <div><h3>C（エコトープ規則＋説明）</h3><div class="view" data-src="chatgpt/c"></div><p class="how">標高・傾斜・水分・日照から、谷底の湿地、広葉樹林、針葉樹林、乾いた草地、急斜面の岩場の5つに分けていました。木の種類や密度、低木、草、岩の量を、区分ごとに変えていました。</p></div>
 </div>
+<p class="diff">AとCの違い：最初の画面を見るだけで違いが分かる結果でした。川沿いの低い場所に広葉樹、高い斜面に針葉樹が集まっていました。木は角が取れて丸くなりましたが、単純な形のままでした。</p>
 </main>
 
 <script>

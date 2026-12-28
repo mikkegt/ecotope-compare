@@ -5,662 +5,718 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>エコトープの森</title>
 <style>
-  :root { --ink:#eef0e6; --dim:#b9c1b2; --panel:rgba(24,32,27,.78); --line:rgba(238,240,230,.18); }
+  :root { --paper:#f1eee2; --ink:#22301f; --sub:#5d6a55; --line:#cbc9b4; --mark:#b4482a; }
   * { box-sizing:border-box; }
-  html,body { margin:0; height:100%; overflow:hidden; background:#b6c3c4; }
-  body { font:14px/1.55 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif; color:var(--ink); }
-  canvas { display:block; touch-action:none; }
-  #panel { position:fixed; left:16px; bottom:16px; width:min(340px,calc(100vw - 32px)); max-height:calc(100vh - 32px);
-    overflow:auto; background:var(--panel); border-radius:10px; padding:10px; }
-  #bar { display:flex; gap:8px; }
-  button { flex:1; min-height:40px; font:inherit; color:var(--ink); background:transparent; border:1px solid var(--line);
-    border-radius:6px; padding:6px 10px; cursor:pointer; white-space:nowrap; }
-  button:hover { background:rgba(238,240,230,.1); }
-  button[aria-pressed=true] { background:var(--ink); color:#1c251f; }
-  button:focus-visible { outline:2px solid #f3c969; outline-offset:2px; }
-  #legend[hidden] { display:none; }
-  #legend ul { list-style:none; margin:10px 0 0; padding:0; }
-  #legend li { display:grid; grid-template-columns:14px 1fr auto; gap:0 8px; align-items:center; padding:4px 6px; border-radius:5px; }
-  #legend li.hit { background:rgba(238,240,230,.16); }
-  #legend i { width:14px; height:14px; border-radius:3px; }
-  #legend small { grid-column:2/4; color:var(--dim); font-size:12px; line-height:1.4; }
-  #legend .pct { font-variant-numeric:tabular-nums; color:var(--dim); }
-  #probe { margin:8px 6px 2px; padding-top:8px; border-top:1px solid var(--line); font-size:12px; color:var(--dim); font-variant-numeric:tabular-nums; }
-  #load { position:fixed; inset:0; display:grid; place-items:center; background:#b6c3c4; color:#2b3a31; font-size:15px; transition:opacity .6s; padding:24px; text-align:center; }
-  #load.done { opacity:0; pointer-events:none; }
-  @media (max-width:600px) { #legend small { display:none; } #legend li { padding:2px 6px; } }
-  @media (prefers-reduced-motion:reduce) { #load { transition:none; } }
+  html,body { margin:0; height:100%; overflow:hidden; background:#c9d2cc; color:var(--ink);
+    font:13px/1.6 "Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif; }
+  canvas { display:block; background:#000; touch-action:none; }
+  .sheet { position:fixed; background:var(--paper); border:1px solid var(--line); border-radius:3px; width:280px; }
+  #panel { left:16px; top:16px; max-height:calc(100% - 32px); overflow:auto; }
+  #panel summary { padding:10px 14px; cursor:pointer; font:600 16px/1.4 "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif; }
+  .body { padding:2px 14px 14px; }
+  label { display:block; margin-top:8px; }
+  label output { float:right; font-variant-numeric:tabular-nums; color:var(--sub); }
+  input[type=range] { width:100%; margin:2px 0 0; accent-color:#4c6b3c; }
+  select,button { width:100%; min-height:34px; font:inherit; color:inherit; background:#fffdf4; border:1px solid var(--line); border-radius:3px; padding:4px 8px; cursor:pointer; }
+  button:hover,select:hover { border-color:#8b9a7a; }
+  :focus-visible { outline:2px solid var(--mark); outline-offset:2px; }
+  .check { display:flex; align-items:center; gap:6px; }
+  .check input { accent-color:#4c6b3c; width:16px; height:16px; margin:0; }
+  h2 { font-size:12px; margin:14px 0 4px; padding-top:10px; border-top:1px solid var(--line); }
+  #legend .grid { display:grid; grid-template-columns:1fr 1fr; gap:0 14px; font-size:12px; }
+  #legend .row { gap:5px; white-space:nowrap; }
+  .row { display:flex; align-items:center; gap:7px; }
+  .row i { width:10px; height:10px; border-radius:50%; flex:none; }
+  .row b { margin-left:auto; font-weight:400; font-variant-numeric:tabular-nums; color:var(--sub); }
+  .note { color:var(--sub); font-size:12px; margin:8px 0 0; }
+  #probe { right:16px; top:16px; padding:10px 14px 12px; }
+  #probe[hidden] { display:none; }
+  #probe h2 { border:0; margin:0; padding:0 28px 4px 0; font-size:13px; }
+  #probe .close { position:absolute; right:6px; top:6px; width:30px; min-height:30px; border:0; background:none; font-size:18px; line-height:1; }
+  .env { display:grid; grid-template-columns:repeat(3,1fr); gap:4px 8px; margin-bottom:8px; }
+  .env span { color:var(--sub); font-size:11px; display:block; line-height:1.3; }
+  .env div { font-variant-numeric:tabular-nums; }
+  .score { display:grid; grid-template-columns:88px 1fr 62px; align-items:center; gap:6px; font-size:12px; line-height:1.75; }
+  .score u { height:7px; background:#dedbc8; display:block; text-decoration:none; }
+  .score u i { display:block; height:100%; }
+  .score em { font-style:normal; color:var(--sub); font-size:11px; }
+  #msg { position:fixed; inset:0; display:grid; place-items:center; text-align:center; padding:24px; background:#c9d2cc; font-size:15px; }
+  #msg[hidden] { display:none; }
+  @media (max-width:640px) {
+    #panel { left:8px; top:8px; width:228px; max-height:62%; }
+    #probe { right:8px; left:8px; top:auto; bottom:8px; width:auto; }
+  }
 </style>
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
 } }
 </script>
 </head>
 <body>
-<div id="panel">
-  <div id="bar">
-    <button id="bEco" aria-pressed="false">エコトープで塗り分け</button>
-    <button id="bNew">別の地形を生成</button>
+<details class="sheet" id="panel" open>
+  <summary>エコトープの森</summary>
+  <div class="body">
+    <label>時刻 <output id="oHour"></output><input id="hour" type="range" min="5.3" max="18.7" step="0.1" value="6.7"></label>
+    <label>霧の濃さ <output id="oFog"></output><input id="fog" type="range" min="0" max="100" step="1" value="30"></label>
+    <label>地表に重ねる環境図
+      <select id="mode">
+        <option value="0">重ねない（通常表示）</option>
+        <option value="1">標高（川からの高さ）</option>
+        <option value="2">傾斜</option>
+        <option value="3">水分</option>
+        <option value="4">日照</option>
+        <option value="5">林冠の覆い</option>
+        <option value="6">最も適した樹種</option>
+      </select></label>
+    <label class="check"><input id="veg" type="checkbox" checked>植生と岩を表示する</label>
+    <label><button id="regen">別の地形で森を作り直す</button></label>
+    <h2>配置された数</h2>
+    <div id="legend"></div>
+    <p class="note">地面をクリックすると、その地点の環境値と、各植物の適合度が表示されます。</p>
   </div>
-  <div id="legend" hidden><ul></ul><div id="probe">地面をクリックすると、その地点の環境値を表示します。</div></div>
-</div>
-<div id="load" role="status">森を育てています…</div>
+</details>
+<section class="sheet" id="probe" hidden aria-live="polite"></section>
+<div id="msg">森を生成しています…</div>
+
+<script>
+  // three.js 本体が読み込めなかった場合の案内
+  window.addEventListener('error', e => {
+    const m = document.getElementById('msg');
+    if (!window.forest) { m.hidden = false; m.textContent = '森を表示できませんでした。three.jsの取得にはインターネット接続が、描画にはWebGL2対応ブラウザが必要です。'; }
+  }, true);
+</script>
 
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-/* =====================================================================
-   1. 設定
-   ===================================================================== */
-const R_NEAR = 140;     // 詳細な植生を置く半径 (m)
-const R_FAR  = 330;     // 地形の端。ここまでは軽量版の木だけを置く
-const SUN = new THREE.Vector3(-0.62, 0.50, 0.60).normalize();   // +z を南とする
-const SUN_GLSL = `vec3(${SUN.x.toFixed(4)},${SUN.y.toFixed(4)},${SUN.z.toFixed(4)})`;
-const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+/* ================================================================
+   1. エコトープ規則
+   ----------------------------------------------------------------
+   各条件は台形 [下限, 最適の始まり, 最適の終わり, 上限]。
+   最適域で1、下限・上限の外で0、その間は直線で変化する。
+   種の適合度は全条件の「最小値」とする（リービッヒの最小律：
+   最も不足している条件が生育を制限する）。書かない条件は「不問」。
 
-/* =====================================================================
-   2. エコトープ規則
-   各環境値に台形メンバーシップ [立上り開始, 1到達, 1終了, 0到達] を与え、
-   その積 × 優先度 を適合度とする。適合度の比で植生と地面色を混ぜる。
-     elev  : 標高 (水面 = 0 m)      slope : 傾斜 (度)
-     sun   : 日射 (+1 南向き急斜面 … -1 北向き急斜面)
-     rel   : 相対標高 (周囲平均との差。+ は尾根、- は谷)
-     wet   : 湿り気 0..1            open  : 林冠の開け具合 (ノイズ) 0..1
-   trees は種の比率、treeDensity は 1 m² あたりの本数、
-   under は 1 m² あたりの下層植物・岩の密度。
-   ===================================================================== */
-const _ = 999;
-const ECOTOPES = [
-  { name:'水辺', note:'水面から約2 m以内。ハンノキ・アシ・丸石',
-    rule:{ elev:[-_,-_,1.0,2.1] }, priority:2.2, color:0x3f9fc4,
-    ground:0x4c4a34, litter:0x6d6a4a, treeDensity:.012, trees:{ alder:1 },
-    under:{ reed:.42, grass:.55, shrub:.03, fern:.05, rock:.075 } },
-  { name:'谷底の広葉樹林', note:'湿った低地や窪地。ブナの大木・シダ・倒木',
-    rule:{ elev:[1.2,2.4,_,_], rel:[-_,-_,-.6,1.0], slope:[0,0,20,31], wet:[.38,.58,_,_] }, priority:1.15, color:0x2f8f5b,
-    ground:0x4b4a28, litter:0x7c5a2e, treeDensity:.030, trees:{ beech:.8, alder:.12, birch:.08 },
-    under:{ fern:.36, grass:.55, shrub:.045, log:.0035, rock:.008 } },
-  { name:'北斜面の針葉樹林', note:'日射の少ない斜面。トウヒが密生し、下草は乏しい',
-    rule:{ elev:[1.6,3,_,_], sun:[-_,-_,-.10,.02], slope:[5,10,33,42] }, priority:1.2, color:0x3b5fa8,
-    ground:0x3f4327, litter:0x5c4427, treeDensity:.055, trees:{ spruce:.93, birch:.07 },
-    under:{ fern:.14, grass:.18, shrub:.01, log:.003, rock:.02 } },
-  { name:'南斜面の明るい林', note:'日当たりのよい斜面。シラカバとブナ・低木・草',
-    rule:{ elev:[1.6,3,_,_], sun:[-.10,.03,_,_], slope:[4,9,30,39] }, priority:1.0, color:0xe0a63a,
-    ground:0x5c5a2b, litter:0x94702f, treeDensity:.027, trees:{ birch:.62, beech:.30, pine:.08 },
-    under:{ shrub:.085, grass:.95, fern:.03, flower:.03, rock:.010 } },
-  { name:'尾根のマツ林', note:'周囲より高く乾いた場所。まばらなマツ・ヒース・露岩',
-    rule:{ elev:[9,14,_,_], rel:[.7,2.0,_,_], slope:[0,0,30,40] }, priority:1.7, color:0xc0593b,
-    ground:0x65573a, litter:0x8a623a, treeDensity:.017, trees:{ pine:.92, birch:.08 },
-    under:{ heather:.34, grass:.75, rock:.045, shrub:.01 } },
-  { name:'草地', note:'緩やかで林冠の開けた場所。草と花、木はほぼ無い',
-    rule:{ elev:[1.4,2.2,_,_], slope:[0,0,13,20], open:[.54,.63,_,_] }, priority:2.6, color:0xb7cf4e,
-    ground:0x687033, litter:0x8b8440, treeDensity:.0012, trees:{ birch:.5, beech:.5 },
-    under:{ grass:2.1, flower:.22, shrub:.008, rock:.004 } },
-  { name:'岩場', note:'傾斜がおよそ35度以上。岩が露出し、低木がわずかに付く',
-    rule:{ slope:[31,38,90,90], elev:[1,2,_,_] }, priority:3.2, color:0x9a93a3,
-    ground:0x6c675c, litter:0x77705f, treeDensity:.004, trees:{ pine:1 },
-    under:{ rock:.13, heather:.09, grass:.12, fern:.02 } },
-];
-const trap = (v,[a,b,c,d]) => v<=a||v>=d ? (v===a&&a===b?1:0) : v<b ? (v-a)/(b-a) : v<=c ? 1 : (d-v)/(d-c);
+     alt    川面からの高さ(m)     slope  傾斜(度)
+     moist  水分 0..1（順位）     sun    日照 0..1（南向き斜面ほど大）
+     canopy 林冠の覆い 0..1（高木を配置した後に決まる）
+   ================================================================ */
+const TREES = {
+  cedar: { name:'スギ', color:'#2f5d46', radius:2.2, height:19,
+    rule:{ alt:[1.2,3.5,20,32], slope:[0,0,30,42], moist:[.40,.56,.88,1.01] } },
+  beech: { name:'ブナ', color:'#7fa23c', radius:3.6, height:15,
+    rule:{ alt:[5,11,34,50], slope:[0,0,26,38], moist:[.18,.34,.66,.84] } },
+  pine:  { name:'アカマツ', color:'#b4643a', radius:2.9, height:14,
+    rule:{ alt:[9,17,90,99], slope:[0,0,40,50], moist:[-1,0,.26,.44], sun:[.25,.45,1,1.1] } },
+  birch: { name:'シラカバ', color:'#d9cf8a', radius:2.1, height:13,
+    rule:{ alt:[16,27,90,99], slope:[0,0,30,42], moist:[.10,.24,.58,.78], sun:[.35,.55,1,1.1] } },
+  alder: { name:'ハンノキ', color:'#4f8f9c', radius:2.5, height:10.5,
+    rule:{ alt:[.45,.7,2.6,5.5], slope:[0,0,14,24], moist:[.55,.72,1,1.1] } },
+};
+const UNDER = {
+  sasa:   { name:'ササ', color:'#96a94c', step:1.7, gap:1.0,
+    rule:{ alt:[2,5,90,99], slope:[0,0,32,42], moist:[.18,.34,.66,.82], canopy:[.15,.4,.85,1.1] } },
+  fern:   { name:'シダ', color:'#4f9a4a', step:1.5, gap:.8,
+    rule:{ alt:[.8,1.5,40,60], slope:[0,0,38,48], moist:[.52,.70,1,1.1], canopy:[.25,.5,1,1.1] } },
+  azalea: { name:'ヤマツツジ', color:'#d2593f', step:2.4, gap:1.7,
+    rule:{ alt:[5,10,90,99], slope:[0,0,36,46], moist:[.02,.12,.44,.60], sun:[.3,.5,1,1.1], canopy:[-1,0,.4,.7] } },
+  reed:   { name:'ヨシ', color:'#b7a75a', step:1.0, gap:.55,
+    rule:{ alt:[-.28,-.05,.4,.85], slope:[0,0,16,28], canopy:[-1,0,.5,.8] } },
+};
+const GROUND = {
+  grass:  { name:'草', color:'#a3b84f',
+    rule:{ alt:[.25,.7,90,99], slope:[0,0,30,42], moist:[-1,.08,.92,1.1], canopy:[-1,0,.35,.95] } },
+  lily:   { name:'キスゲ', color:'#eab02e',
+    rule:{ alt:[.8,1.4,90,99], slope:[0,0,20,32], moist:[.25,.42,.85,1], canopy:[-1,0,.12,.35] } },
+};
+const ALL = { ...TREES, ...UNDER, ...GROUND };
+const FACTOR = { alt:'標高', slope:'傾斜', moist:'水分', sun:'日照', canopy:'林冠' };
 
-/* =====================================================================
-   3. 乱数とノイズ
-   ===================================================================== */
-const clamp = (x,a=0,b=1)=>Math.min(b,Math.max(a,x));
-const lerp  = (a,b,t)=>a+(b-a)*t;
-const sstep = (a,b,x)=>{ const t=clamp((x-a)/(b-a)); return t*t*(3-2*t); };
-function mulberry(a){ return ()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
-let rnd = mulberry(1);
-const rr = (a,b)=>a+(b-a)*rnd();
-const P = new Uint8Array(512);
-function seedNoise(r){ const p=[...Array(256).keys()]; for(let i=255;i>0;i--){ const j=r()*(i+1)|0; [p[i],p[j]]=[p[j],p[i]]; } for(let i=0;i<512;i++) P[i]=p[i&255]; }
-const G2=[[1,0],[-1,0],[0,1],[0,-1],[.7,.7],[-.7,.7],[.7,-.7],[-.7,-.7]];
-function noise(x,y){                                   // 勾配ノイズ、およそ -1..1
-  const X=Math.floor(x),Y=Math.floor(y); x-=X; y-=Y; const i=X&255,j=Y&255;
-  const u=x*x*x*(x*(x*6-15)+10), v=y*y*y*(y*(y*6-15)+10);
-  const g=(h,a,b)=>{ const q=G2[h&7]; return q[0]*a+q[1]*b; };
-  return 1.5*lerp(lerp(g(P[P[i]+j],x,y),g(P[P[i+1]+j],x-1,y),u),lerp(g(P[P[i]+j+1],x,y-1),g(P[P[i+1]+j+1],x-1,y-1),u),v);
-}
-function fbm(x,y,o){ let a=.5,s=0; for(let i=0;i<o;i++){ s+=a*noise(x,y); x=x*2.03+17.1; y=y*2.03+9.7; a*=.5; } return s; }
-
-/* =====================================================================
-   4. 地形：丘 + 尾根 + 段状の崖 + 蛇行する谷川
-   ===================================================================== */
-let riverPhase = 0;
-const riverX = z => 24*Math.sin(z*.017+riverPhase) + 9*Math.sin(z*.041+riverPhase*2.1);
-const riverW = z => 3.2 + 3.4*Math.max(0,Math.sin(z*.027+riverPhase*1.7));
-function height(x,z){
-  const wx=x+14*noise(x*.012,z*.012+40), wz=z+14*noise(x*.012+80,z*.012);
-  let h = 13 + 30*fbm(wx*.0085,wz*.0085,4);
-  const ridge = 1-Math.abs(noise(wx*.011+31,wz*.011+5));
-  h += 13*ridge*ridge*ridge;
-  h = 3.2 + Math.log1p(Math.exp((h-3.2)*.45))/.45;     // 下限をなめらかに抑える
-  const crag = sstep(.05,.45,noise(x*.014+200,z*.014+90));
-  const st=8.5, q=h/st, f=q-Math.floor(q);             // 段差を強めて崖を作る
-  h = lerp(h,(Math.floor(q)+sstep(.34,.66,f))*st+.6,crag*.72);
-  const d=Math.abs(x-riverX(z)), w=riverW(z);
-  const floor = 1.9+.7*noise(x*.05,z*.05)+d*.035;
-  h = lerp(floor,h,sstep(w+5,w+62,d));
-  h -= 3.2*(1-sstep(w*.55,w+4.5,d));
-  return h + .22*noise(x*.19,z*.19)+.08*noise(x*.5,z*.5);
+const trap = (v,[a,b,c,d]) => v<=a||v>=d ? 0 : v<b ? (v-a)/(b-a) : v>c ? (d-v)/(d-c) : 1;
+/** 適合度と、それを決めた制限要因を返す */
+function suit(rule, e) {
+  let s = 1, limit = '';
+  for (const k in rule) { const v = trap(e[k], rule[k]); if (v < s) { s = v; limit = k; } }
+  return { s, limit };
 }
 
-/* 環境値の格子（傾斜・相対標高・樹冠の影） */
-const CELL=2.5, N=Math.ceil(2*(R_FAR+30)/CELL)+1, ORG=-(N-1)*CELL/2;
-let H=new Float32Array(N*N), HB, SH=new Float32Array(N*N);
-function boxBlur(src,r){
-  const t=new Float32Array(N*N), o=new Float32Array(N*N), k=2*r+1;
-  for(let pass=0;pass<2;pass++){ const a=pass?t:src,b=pass?o:t, s=pass?N:1, l=pass?1:N;
-    for(let j=0;j<N;j++){ let sum=0; const at=i=>a[j*l+clamp(i,0,N-1)*s];
-      for(let i=-r;i<=r;i++) sum+=at(i);
-      for(let i=0;i<N;i++){ b[j*l+i*s]=sum/k; sum+=at(i+r+1)-at(i-r); } } }
-  return o;
-}
-function sample(A,x,z){
-  const u=clamp((x-ORG)/CELL,0,N-1.001), v=clamp((z-ORG)/CELL,0,N-1.001), i=u|0, j=v|0, a=u-i, b=v-j, k=j*N+i;
-  return (A[k]*(1-a)+A[k+1]*a)*(1-b)+(A[k+N]*(1-a)+A[k+N+1]*a)*b;
-}
-function environment(x,z){
-  const e=CELL, y=sample(H,x,z);
-  const gx=(sample(H,x+e,z)-sample(H,x-e,z))/(2*e), gz=(sample(H,x,z+e)-sample(H,x,z-e))/(2*e);
-  const g=Math.hypot(gx,gz), rel=y-sample(HB,x,z);
-  const aspect=(-gz*.75+gx*.66)/Math.max(g,1e-4);      // 南〜南西向きで +1
-  return { elev:y, slope:Math.atan(g)*57.2958, sun:clamp(aspect,-1,1)*Math.min(1,g*1.6), rel,
-    wet:clamp(.62-rel*.07-g*.35-y*.008+.22*noise(x*.03+7,z*.03)),
-    open:.5+.5*noise(x*.021+300,z*.021+120)+.10*noise(x*.09,z*.09) };
-}
-function ecotopeWeights(env,x,z){
-  const w=[]; let s=0;
-  ECOTOPES.forEach((e,i)=>{
-    let f=e.priority*(1+.3*noise(x*.06+i*37,z*.06-i*19));  // 境界を入り組ませる
-    for(const k in e.rule) f*=trap(env[k],e.rule[k]);
-    f*=f; w.push(f); s+=f; });
-  if(s<1e-4){ w[env.sun<0?2:3]=1; s=1; }
-  return w.map(v=>v/s);
-}
-function pick(w){ let r=rnd(); for(let i=0;i<w.length;i++){ r-=w[i]; if(r<0) return i; } return w.indexOf(Math.max(...w)); }
+/* ================================================================
+   2. 乱数・ノイズ
+   ================================================================ */
+const clamp = (v,a=0,b=1) => Math.min(b, Math.max(a,v));
+const lerp = (a,b,t) => a+(b-a)*t;
+const smooth = (a,b,v) => { const t=clamp((v-a)/(b-a)); return t*t*(3-2*t); };
+function rng(seed) { let a=seed>>>0; return () => { a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 
-/* =====================================================================
-   5. シーン・光・フォグ
-   ===================================================================== */
+function makeNoise(seed) {               // 2次元パーリンノイズ（およそ -1..1）
+  const r=rng(seed), p=new Uint8Array(512), b=[...Array(256).keys()];
+  for (let i=255;i>0;i--) { const j=r()*(i+1)|0; [b[i],b[j]]=[b[j],b[i]]; }
+  for (let i=0;i<512;i++) p[i]=b[i&255];
+  const G=[...Array(16)].map((_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)]);
+  const g=(h,x,y)=>G[h&15][0]*x+G[h&15][1]*y, f=t=>t*t*t*(t*(t*6-15)+10);
+  const n=(x,y)=>{ const X=Math.floor(x),Y=Math.floor(y),u=x-X,v=y-Y,i=X&255,j=Y&255,a=p[i]+j,c=p[i+1]+j;
+    return 1.5*lerp(lerp(g(p[a],u,v),g(p[c],u-1,v),f(u)),lerp(g(p[a+1],u,v-1),g(p[c+1],u-1,v-1),f(u)),f(v)); };
+  n.fbm=(x,y,o=5)=>{ let s=0,a=.5; for(let i=0;i<o;i++){ s+=a*n(x,y); x=x*2.03+17.1; y=y*2.03-9.7; a*=.5; } return s; };
+  return n;
+}
+
+/* ================================================================
+   3. 地形と環境場（標高・傾斜・水分・日照・林冠）
+   ================================================================ */
+const SIZE=440, G=320, N=G+1, CELL=SIZE/G, HALF=SIZE/2;
+let F, noise, rand, seed;                // F: 環境場の配列群
+
+function sample(field,x,z) {             // 双線形補間
+  const u=clamp((x+HALF)/CELL,0,G-1e-4), v=clamp((z+HALF)/CELL,0,G-1e-4), i=u|0, j=v|0, a=u-i, b=v-j, k=j*N+i;
+  return (field[k]*(1-a)+field[k+1]*a)*(1-b)+(field[k+N]*(1-a)+field[k+N+1]*a)*b;
+}
+const ground = (x,z) => sample(F.alt,x,z);
+const envAt = (x,z) => ({ alt:sample(F.alt,x,z), slope:sample(F.slope,x,z), moist:sample(F.moist,x,z), sun:sample(F.sun,x,z), canopy:sample(F.canopy,x,z) });
+
+function buildFields() {
+  const H=new Float32Array(N*N), river=new Float32Array(N*N), ph=rand()*6.28;
+  const rz=x=>32*Math.sin(x*.0125+ph)+11*Math.sin(x*.034+ph*2.3);
+  // 3-1. 川の谷を軸に、離れるほど丘が立ち上がる基本地形
+  for (let j=0;j<N;j++) for (let i=0;i<N;i++) {
+    const x=i*CELL-HALF, z=j*CELL-HALF, k=j*N+i;
+    const m=(rz(x+1)-rz(x-1))/2, d=Math.abs(z-rz(x))/Math.hypot(1,m);
+    river[k]=d;
+    const w=6.2+1.8*noise(x*.03,7.7);
+    const plain=9+9*(noise(x*.014,z*.014)+.5);                      // 氾濫原の幅
+    const rise=1-Math.exp(-Math.pow(Math.max(0,d-plain)/62,1.5));
+    const ridge=1-Math.abs(noise(x*.0095+3,z*.0095));               // 尾根
+    let h=rise*(16+30*ridge*ridge*(.55+.6*noise.fbm(x*.006,z*.006,3)))+rise*13*noise.fbm(x*.018,z*.018,5);
+    h+=d<w ? -2.3*(1-(d/w)**2) : Math.min(1.1,(d-w)*.16)+.5*Math.max(0,noise(x*.06,z*.06))*Math.min(1,(d-w)*.2);
+    H[k]=h;
+  }
+  erode(H,26000);
+  for (let k=0;k<N*N;k++) if (river[k]>8) H[k]=Math.max(H[k],.55);   // 川以外が水面下に沈まないようにする
+  blur(H,3);
+
+  // 3-2. 傾斜と日照（北半球なので南＝+Z向きの斜面が明るい）
+  const slope=new Float32Array(N*N), sun=new Float32Array(N*N), S=[.35,.72,.60];
+  for (let j=0;j<N;j++) for (let i=0;i<N;i++) {
+    const k=j*N+i, i0=Math.max(0,i-1),i1=Math.min(G,i+1),j0=Math.max(0,j-1),j1=Math.min(G,j+1);
+    const gx=(H[j*N+i1]-H[j*N+i0])/((i1-i0)*CELL), gz=(H[j1*N+i]-H[j0*N+i])/((j1-j0)*CELL), l=Math.hypot(gx,1,gz);
+    slope[k]=Math.atan(Math.hypot(gx,gz))*180/Math.PI;
+    sun[k]=clamp(((-gz*S[2]+S[1]-gx*.05)/l-.28)/.66);
+  }
+  // 3-3. 集水量：標高の高い順に、低い隣接セルへ水を分配する
+  const order=Uint32Array.from({length:N*N},(_,k)=>k).sort((a,b)=>H[b]-H[a]), flow=new Float32Array(N*N).fill(1);
+  const nb=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,.707],[-1,1,.707],[1,-1,.707],[-1,-1,.707]];
+  for (const k of order) {
+    const i=k%N,j=k/N|0; let sum=0; const w=[];
+    for (const [a,b,q] of nb) { const x=i+a,y=j+b; if(x<0||y<0||x>G||y>G) continue; const t=(H[k]-H[y*N+x])*q; if(t>0){ const v=t**1.3; w.push(y*N+x,v); sum+=v; } }
+    for (let n=0;n<w.length;n+=2) flow[w[n]]+=flow[k]*w[n+1]/sum;
+  }
+  // 3-4. 水分：地形湿潤指数 ln(集水量/傾斜) + 川への近さ − 日射による乾燥。最後に順位へ変換して 0..1 にする
+  const wet=new Float32Array(N*N);
+  for (let k=0;k<N*N;k++) wet[k]=Math.log(flow[k]/(Math.tan(slope[k]*Math.PI/180)+.06));
+  blur(wet,3);
+  for (let k=0;k<N*N;k++) wet[k]+=3.6*Math.exp(-Math.max(0,H[k])/3.2)-1.5*sun[k]-.035*H[k];
+  const rank=Uint32Array.from({length:N*N},(_,k)=>k).sort((a,b)=>wet[a]-wet[b]), moist=new Float32Array(N*N);
+  rank.forEach((k,r)=>moist[k]=r/(N*N-1));
+
+  F={ alt:H, slope, sun, moist, canopy:new Float32Array(N*N) };
+}
+
+function blur(a,times) {
+  const t=new Float32Array(a.length);
+  while (times--) { for (let j=0;j<N;j++) for (let i=0;i<N;i++) { const k=j*N+i,l=i?k-1:k,r=i<G?k+1:k,u=j?k-N:k,d=j<G?k+N:k; t[k]=a[k]*.4+(a[l]+a[r]+a[u]+a[d])*.15; } a.set(t); }
+}
+
+function erode(H,drops) {                // 水滴による侵食で、斜面に沢筋を刻む
+  for (let n=0;n<drops;n++) {
+    let x=1+rand()*(G-2), y=1+rand()*(G-2), dx=0, dy=0, v=1, water=1, sed=0;
+    for (let s=0;s<36;s++) {
+      const i=x|0,j=y|0,a=x-i,b=y-j,k=j*N+i, h00=H[k],h10=H[k+1],h01=H[k+N],h11=H[k+N+1];
+      const gx=(h10-h00)*(1-b)+(h11-h01)*b, gy=(h01-h00)*(1-a)+(h11-h10)*a, h=(h00*(1-a)+h10*a)*(1-b)+(h01*(1-a)+h11*a)*b;
+      dx=dx*.12-gx*.88; dy=dy*.12-gy*.88; const l=Math.hypot(dx,dy); if (l<1e-5) break; dx/=l; dy/=l;
+      x+=dx; y+=dy; if (x<1||y<1||x>=G-1||y>=G-1) break;
+      const I=x|0,J=y|0,A=x-I,B=y-J,K=J*N+I, dh=(H[K]*(1-A)+H[K+1]*A)*(1-B)+(H[K+N]*(1-A)+H[K+N+1]*A)*B-h;
+      const cap=Math.max(-dh,.02)*v*water*2.2; let q;
+      if (dh>0) q=Math.min(dh,sed); else if (sed>cap) q=(sed-cap)*.12; else q=-Math.min((cap-sed)*.13,-dh);
+      sed-=q; H[k]+=q*(1-a)*(1-b); H[k+1]+=q*a*(1-b); H[k+N]+=q*(1-a)*b; H[k+N+1]+=q*a*b;
+      v=Math.min(4,Math.sqrt(Math.max(.05,v*v-dh*.6))); water*=.97;
+    }
+  }
+}
+
+/* ================================================================
+   4. 規則にもとづく配置（岩 → 高木 → 低木・下草 → 草）
+   ================================================================ */
+class Spacing {                          // 近接判定用の空間ハッシュ
+  constructor(c) { this.c=c; this.m=new Map(); }
+  key(i,j) { return i*4096+j; }
+  free(x,z,r) { const c=this.c,i=Math.floor((x+HALF)/c),j=Math.floor((z+HALF)/c);
+    for(let a=-2;a<=2;a++) for(let b=-2;b<=2;b++) { const l=this.m.get(this.key(i+a,j+b)); if(l) for(const p of l) if((p[0]-x)**2+(p[1]-z)**2<(p[2]+r)**2) return false; } return true; }
+  add(x,z,r) { const k=this.key(Math.floor((x+HALF)/this.c),Math.floor((z+HALF)/this.c)); if(!this.m.has(k)) this.m.set(k,[]); this.m.get(k).push([x,z,r]); }
+}
+function* jitter(step) {                 // 揺らした格子点を無作為な順に返す
+  const n=Math.floor(SIZE/step), o=Uint32Array.from({length:n*n},(_,i)=>i);
+  for (let i=o.length-1;i>0;i--) { const j=rand()*(i+1)|0,t=o[i]; o[i]=o[j]; o[j]=t; }
+  for (const k of o) yield [((k%n)+rand())*step-HALF, ((k/n|0)+rand())*step-HALF];
+}
+
+function placeAll() {
+  const out={ rock:[] }; for (const k in TREES) out[k]=[]; for (const k in UNDER) out[k]=[];
+  const space=new Spacing(4);
+
+  // 4-1. 岩：急斜面（崖錐）と川岸に多い
+  for (const [x,z] of jitter(2.6)) {
+    const e=envAt(x,z), steep=smooth(24,42,e.slope), bank=smooth(1.1,.1,e.alt)*smooth(-1.2,-.4,e.alt), clump=smooth(-.1,.5,noise(x*.05+40,z*.05));
+    if (rand()>steep*.32*clump+bank*.30*clump+.007) continue;
+    const s=lerp(.25,.75,rand()**1.5)*(1+steep*1.5*rand()**3+bank*.6*rand()**2);
+    if (!space.free(x,z,s*.5)) continue;
+    space.add(x,z,s*.8);
+    out.rock.push({ x,z,y:e.alt-s*.22,s,sy:s*lerp(.65,1,rand()),rot:rand()*6.28,v:(rand()*2|0)+(e.moist>.55?2:0),tint:lerp(.8,1.15,rand()) });
+  }
+
+  // 4-2. 高木：適合度の高い種ほど選ばれやすく、適地の個体ほど大きく育つ
+  const keys=Object.keys(TREES);
+  const splat=(x,z,r,a)=>{ const c=F.canopy,R=r*1.25,i0=Math.max(0,Math.ceil((x-R+HALF)/CELL)),i1=Math.min(G,Math.floor((x+R+HALF)/CELL)),j0=Math.max(0,Math.ceil((z-R+HALF)/CELL)),j1=Math.min(G,Math.floor((z+R+HALF)/CELL));
+    for(let j=j0;j<=j1;j++) for(let i=i0;i<=i1;i++){ const d=Math.hypot(i*CELL-HALF-x,j*CELL-HALF-z)/R; if(d<1) c[j*N+i]=1-(1-c[j*N+i])*(1-a*(1-d*d)); } };
+  for (const [step,lo,hi,rate] of [[2.7,.85,1.2,1],[2.1,.42,.75,.42]]) {     // 林冠木 → 若木
+    for (const [x,z] of jitter(step)) {
+      const e=envAt(x,z), w=[]; let sum=0, best=0;
+      keys.forEach((k,i)=>{ let s=suit(TREES[k].rule,e).s; s*=.45+.55*smooth(-.35,.35,noise(x*.022+i*31,z*.022-i*17)); w.push(s*s); sum+=s*s; best=Math.max(best,s); }); // 種ごとのまとまり
+      if (best<.06) continue;
+      const open=smooth(-.42,-.16,noise(x*.019+90,z*.019+90));                                 // 攪乱でできた林冠ギャップ
+      if (rand()>best*rate*(.05+.95*open)) continue;
+      let r=rand()*sum,i=0; while((r-=w[i])>0&&i<w.length-1) i++;
+      const T=TREES[keys[i]], fit=Math.sqrt(w[i]), s=lerp(lo,hi,clamp(fit*.6+rand()*.5)), R=T.radius*s;
+      if (!space.free(x,z,R*.62)) continue;
+      space.add(x,z,R*.62); splat(x,z,R,.82);
+      out[keys[i]].push({ x,z,y:e.alt-.12,s:s*lerp(.94,1.06,rand()),sy:s*lerp(.92,1.1,rand()),rot:rand()*6.28,v:rand()*2|0,tint:lerp(.84,1.14,rand()),hue:rand()-.5 });
+    }
+  }
+  blur(F.canopy,2);
+
+  // 4-3. 低木・下草：高木が作った「林冠の覆い」も条件に加わる
+  const under=new Spacing(2);
+  for (const k in UNDER) { const U=UNDER[k];
+    for (const [x,z] of jitter(U.step)) {
+      const e=envAt(x,z), s=suit(U.rule,e).s; if (s<.05) continue;
+      const patch=smooth(-.3,.3,noise(x*.055+k.length*50,z*.055+k.charCodeAt(0)));
+      if (rand()>s*(.08+.92*patch)*(k==='azalea'?.5:.85)) continue;
+      if (!under.free(x,z,U.gap*.5)) continue; under.add(x,z,U.gap*.5);
+      const g=lerp(.6,1.15,clamp(s*.55+rand()*.5));
+      out[k].push({ x,z,y:e.alt-.05,s:g,sy:g*lerp(.85,1.2,rand()),rot:rand()*6.28,v:rand()*2|0,tint:lerp(.8,1.15,rand()),hue:rand()-.5 });
+    }
+  }
+  return out;
+}
+
+/* ================================================================
+   5. 描画の土台：光・空・霧
+   ================================================================ */
 const renderer=new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
-let dpr=Math.min(devicePixelRatio,1.75);
-renderer.setPixelRatio(dpr);
-renderer.shadowMap.enabled=true;
-renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-renderer.shadowMap.autoUpdate=false;                   // 影は生成時に一度だけ焼く
+let ratio=Math.min(devicePixelRatio,1.75);
+renderer.setPixelRatio(ratio); renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate=false;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.08;
 document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.3,900);
+scene.fog=new THREE.FogExp2(0xffffff,.006);
+const sunLight=new THREE.DirectionalLight(0xffffff,3), hemi=new THREE.HemisphereLight(0xffffff,0x555533,1), amb=new THREE.AmbientLight(0xffffff,.2);
+const SH=78; sunLight.castShadow=true; sunLight.shadow.mapSize.set(4096,4096);
+Object.assign(sunLight.shadow.camera,{ left:-SH,right:SH,top:SH,bottom:-SH,near:10,far:420 });
+sunLight.shadow.bias=-.0004; sunLight.shadow.normalBias=.12;
+scene.add(sunLight,sunLight.target,hemi,amb);
 
-const scene=new THREE.Scene();
-const camera=new THREE.PerspectiveCamera(48,1,.3,1400);
-const controls=new OrbitControls(camera,renderer.domElement);
-Object.assign(controls,{ enableDamping:true, dampingFactor:.06, minDistance:3, maxDistance:150, maxPolarAngle:Math.PI*.56, zoomSpeed:.8 });
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const U={ uTime:{value:0}, uSun:{value:new THREE.Vector3()}, uHaze:{value:new THREE.Color()}, uGlow:{value:new THREE.Color()}, uZenith:{value:new THREE.Color()},
+  uSunCol:{value:new THREE.Color()}, uAnchor:{value:new THREE.Vector2()}, uMode:{value:0}, uWind:{value:calm?.15:1}, uHeight:{value:null} };
 
-const sunLight=new THREE.DirectionalLight(0xffdfb0,4.3);
-sunLight.castShadow=true;
-sunLight.shadow.mapSize.setScalar(Math.min(4096,renderer.capabilities.maxTextureSize));
-Object.assign(sunLight.shadow.camera,{ left:-R_NEAR, right:R_NEAR, top:R_NEAR, bottom:-R_NEAR, near:10, far:620 });
-sunLight.shadow.bias=-.0016; sunLight.shadow.normalBias=.10; sunLight.shadow.radius=2;
-sunLight.position.copy(SUN).multiplyScalar(300);
-scene.add(sunLight, sunLight.target);
-scene.add(new THREE.HemisphereLight(0xc6d6de,0x6d6440,2.15));
-scene.add(new THREE.AmbientLight(0xdfe6e0,.45));
-scene.fog=new THREE.FogExp2(0xb6c3c4,.0056);
-
-/* フォグを拡張：谷に溜まる霧と、太陽方向の明るみを加える（出力色空間で計算） */
-const HAZE=`
-vec3 haze(vec3 d){ float s=max(dot(d,${SUN_GLSL}),0.);
-  return mix(vec3(.700,.758,.765),vec3(.985,.870,.690),.75*pow(s,5.)+.12*s); }`;
-THREE.ShaderChunk.fog_pars_vertex=`#ifdef USE_FOG
-varying vec3 vFogV;
-#endif`;
-THREE.ShaderChunk.fog_vertex=`#ifdef USE_FOG
-vFogV=mvPosition.xyz;
-#endif`;
-THREE.ShaderChunk.fog_pars_fragment=`#ifdef USE_FOG
-uniform vec3 fogColor; uniform float fogDensity; varying vec3 vFogV; ${HAZE}
-#endif`;
-THREE.ShaderChunk.fog_fragment=`#ifdef USE_FOG
-{ float L=length(vFogV); vec3 d=(vec4(vFogV,0.)*viewMatrix).xyz/L;
-  float k=.085, t=k*d.y*L; t=abs(t)<1e-3?1.:(1.-exp(-t))/t;
-  float low=.0075*exp(-k*max(cameraPosition.y-1.,0.))*t*L;
-  float f=1.-exp(-fogDensity*fogDensity*L*L-min(low,3.));
-  gl_FragColor.rgb=mix(gl_FragColor.rgb,haze(d),clamp(f,0.,1.)); }
-#endif`;
-
-const GN=`
+const GLSL_NOISE=`
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
-float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-  return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
-float vf(vec2 p){ return .5*vn(p)+.3*vn(p*2.07+3.1)+.2*vn(p*4.3+7.7); }`;
+float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
+float fb(vec2 p){ return vn(p)*.5+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.2; }`;
+const GLSL_FOG=`
+uniform vec3 uSun,uHaze,uGlow; uniform float uTime;
+vec3 hazeCol(vec3 rd){ float g=max(dot(rd,uSun),0.); return mix(uHaze,uGlow,.9*pow(g,4.)+.1*g); }
+vec3 applyFog(vec3 c,vec3 w,float density){   // 谷ほど濃い霧。地形の端は霧に溶かす
+  vec3 r=w-cameraPosition; float d=length(r); r/=d;
+  float k=density*mix(1.55,.72,smoothstep(0.,34.,mix(w.y,cameraPosition.y,.25)));
+  float f=1.-exp(-k*k*d*d), e=max(abs(w.x),abs(w.z));
+  return mix(c,hazeCol(r),max(f,smoothstep(165.,214.,e))); }`;
 
-const sky=new THREE.Mesh(new THREE.SphereGeometry(1000,48,24),new THREE.ShaderMaterial({
-  side:THREE.BackSide, depthWrite:false, fog:false, toneMapped:false,
-  vertexShader:`varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-  fragmentShader:`varying vec3 vD; ${GN} ${HAZE}
-  void main(){ vec3 d=normalize(vD); float y=max(d.y,0.), s=max(dot(d,${SUN_GLSL}),0.);
-    vec3 c=mix(haze(d),vec3(.375,.545,.700),smoothstep(.02,.62,y)*.92);
-    vec2 q=d.xz/(y+.16); float cl=smoothstep(.47,.80,vf(q*1.3+vf(q*.7)*1.6))*smoothstep(.04,.28,y);
-    c=mix(c,vec3(.97,.94,.89),cl*.55);
-    c+=vec3(1.,.86,.62)*(.35*pow(s,60.)+1.2*smoothstep(.9992,.9997,s));
-    gl_FragColor=vec4(c,1.); }` }));
-sky.frustumCulled=false; sky.renderOrder=-1; scene.add(sky);
-
-/* =====================================================================
-   6. マテリアル
-   ===================================================================== */
-const U={ uTime:{value:0}, uEco:{value:0} };
-const WIND=`
-  vec3 ip=instanceMatrix[3].xyz; float ph=dot(ip.xz,vec2(.085,.052));
-  float gust=.6*sin(uTime*.9+ph)+.35*sin(uTime*2.1+ph*2.7)+.35;
-  vec3 wl=normalize((vec4(.85,0.,.52,0.)*instanceMatrix).xyz);
-  transformed+=wl*gust*aWind.x;
-  transformed+=normal*sin(uTime*3.7+position.x*2.9+position.z*4.1+ph*5.)*aWind.y;`;
-function patch(mat,key,{vs='',vb='',fs='',color='',normal='',light=''}){
+/** 全マテリアル共通の拡張：霧・風・葉の透過光・遠方での消失 */
+function patch(mat,o={}) {
+  mat.customProgramCacheKey=()=>JSON.stringify({...o,vs:o.vs?.length,fs:o.fs?.length});
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,U);
-    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uTime;'+vs)
-      .replace('#include <begin_vertex>','#include <begin_vertex>\n'+vb);
-    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float uEco;'+GN+fs)
-      .replace('#include <color_fragment>','#include <color_fragment>\n'+color);
-    if(normal) s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>',normal);
-    if(light) s.fragmentShader=s.fragmentShader.replace('#include <lights_lambert_pars_fragment>','#include <lights_lambert_pars_fragment>\n'+light);
+    s.vertexShader='varying vec3 vW; uniform float uTime,uWind; uniform vec2 uAnchor;\n'+(o.vsHead||'')+s.vertexShader
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        ${o.fade?`transformed*=1.-smoothstep(${(o.fade*.72).toFixed(1)},${o.fade.toFixed(1)},distance(instanceMatrix[3].xz,uAnchor));`:''}
+        ${o.wind?`{ vec2 ip=instanceMatrix[3].xz; float gust=.6+.4*sin(uTime*.35+ip.x*.03+ip.y*.02);
+          float b=${o.wind.toFixed(3)}*uWind*gust*pow(max(position.y,0.)/${(o.ref||1).toFixed(2)},1.6);
+          transformed.x+=b*(sin(uTime*1.1+ip.x*.11+ip.y*.07)+.6);
+          transformed.z+=b*.6*sin(uTime*.9+ip.y*.13);
+          ${o.flutter?`transformed+=normal*${o.flutter.toFixed(3)}*uWind*sin(uTime*3.1+position.x*4.+position.y*3.+ip.x);`:''} }`:''}
+        ${o.vs||''}`)
+      .replace('#include <fog_vertex>',`#include <fog_vertex>
+        vec4 wq=vec4(transformed,1.);
+        #ifdef USE_INSTANCING
+          wq=instanceMatrix*wq;
+        #endif
+        vW=(modelMatrix*wq).xyz;`);
+    let f=s.fragmentShader;
+    if (o.foliage) f=f
+      .replace('#include <map_fragment>',`#include <map_fragment>
+        { vec2 q=vMapUv*256.; float lod=.5*log2(max(dot(dFdx(q),dFdx(q)),dot(dFdy(q),dFdy(q)))+1e-6); diffuseColor.a*=1.+max(lod,0.)*.28;
+          ${o.graze?'vec3 gn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))); diffuseColor.a*=smoothstep(.05,.32,abs(dot(gn,normalize(vViewPosition))));   // 真横から見えた葉カードは筋状に見えるので消す':''}
+        }`) // 遠方で葉が痩せるのを防ぐ
+      .replace('#include <normal_fragment_begin>',THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0','1.0'))
+      .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+        { vec3 L=directionalLights[0].direction; float t=pow(saturate(dot(normalize(vViewPosition),-L)),3.);   // 逆光で葉が透ける
+          float sh=1.;
+          #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS>0
+            sh=getShadow(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,directionalLightShadows[0].shadowIntensity,directionalLightShadows[0].shadowBias,directionalLightShadows[0].shadowRadius,vDirectionalShadowCoord[0]);
+          #endif
+          reflectedLight.directDiffuse+=directionalLights[0].color*diffuseColor.rgb*vec3(1.1,1.15,.5)*(t*.55+.06)*sh; }`);
+    f=f.replace('#include <fog_fragment>','').replace('#include <tonemapping_fragment>','gl_FragColor.rgb=applyFog(gl_FragColor.rgb,vW,fogDensity);\n#include <tonemapping_fragment>');
+    if (o.color) f=f.replace('#include <color_fragment>','#include <color_fragment>\n'+o.color);
+    if (o.normal) f=f.replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+o.normal);
+    if (o.out) f=f.replace('#include <opaque_fragment>','#include <opaque_fragment>\n'+o.out);
+    s.fragmentShader='varying vec3 vW;\n'+GLSL_FOG+GLSL_NOISE+'\n'+(o.fsHead||'')+'\n'+f;
   };
-  mat.customProgramCacheKey=()=>key; return mat;
-}
-/* 葉：面の裏表で法線を反転させず、回り込み光と透過光を加える */
-function foliage(key,{map=null,trans=.9,fade=0}={}){
-  const m=new THREE.MeshLambertMaterial({ vertexColors:true, side:THREE.DoubleSide, map, alphaTest:map?.42:0 });
-  return patch(m,key,{
-    vs:`attribute vec2 aWind; attribute vec3 aEco; varying vec3 vEco;`,
-    vb:WIND+`vEco=aEco;`+(fade?`transformed*=1.-smoothstep(${(fade*.68).toFixed(1)},${fade.toFixed(1)},distance(ip,cameraPosition)*(.85+.3*fract(ph*7.3)));`:''),
-    fs:`varying vec3 vEco;`,
-    color:(map?`{ vec2 q=vMapUv*vec2(textureSize(map,0)); float l=.5*log2(max(dot(dFdx(q),dFdx(q)),dot(dFdy(q),dFdy(q)))); diffuseColor.a*=1.+max(l,0.)*${key==='spruce'?.14:.24}; }`:'')
-      +`diffuseColor.rgb=mix(diffuseColor.rgb,vEco*(.45+1.1*dot(diffuseColor.rgb,vec3(1.))),uEco);`,
-    normal:`float faceDirection=1.; vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;`,
-    light:`void RE_Leaf(const in IncidentLight dl,const in vec3 p,const in vec3 n,const in vec3 v,const in vec3 cn,const in LambertMaterial m,inout ReflectedLight r){
-      float nl=dot(n,dl.direction); float w=clamp((nl+.35)/1.35,0.,1.);
-      float t=pow(clamp(dot(v,-dl.direction)*.5+.5,0.,1.),5.)*${trans.toFixed(2)};
-      r.directDiffuse+=dl.color*(w*BRDF_Lambert(m.diffuseColor)+t*BRDF_Lambert(m.diffuseColor*vec3(1.2,1.1,.6))); }
-      #undef RE_Direct
-      #define RE_Direct RE_Leaf` });
-}
-/* 幹・岩：ローカル座標のノイズで樹皮と石肌、上向き面の苔を描く */
-function solid(key,moss,scale){
-  return patch(new THREE.MeshLambertMaterial({ vertexColors:true }),key,{
-    vs:`attribute vec2 aWind; attribute vec3 aEco; varying vec3 vEco,vL; varying float vUp;`,
-    vb:WIND+`vEco=aEco; vL=position; vUp=normalize(mat3(instanceMatrix)*normal).y;`,
-    fs:`varying vec3 vEco,vL; varying float vUp;`,
-    color:`{ float n=vf(vec2(atan(vL.z,vL.x)*${scale[0]}+vL.x*2.,vL.y*${scale[1]})), g=vn(vL.xz*7.+vL.y*5.);
-      ${key==='rock'?'float gr=.5*vn(vL.xy*19.+vL.z*8.)+.3*vn(vL.zy*43.)+.2*vn(vL.xz*90.); diffuseColor.rgb*=.5+gr; diffuseColor.rgb*=1.-.45*smoothstep(.60,.72,vf(vL.xy*2.7+vL.z*2.1));':''}
-      float white=smoothstep(.42,.5,vColor.g)*${key==='bark'?'1.':'0.'};   // 白い樹皮にだけ横向きの皮目を入れる
-      float band=vn(vec2(atan(vL.z,vL.x)*1.3+floor(vL.y*5.)*3.7,vL.y*13.))*.75+vn(vL.xz*9.+vL.y*1.3)*.25;
-      diffuseColor.rgb*=mix(.55+.75*n+.2*g,mix(.80+.3*n,.13,smoothstep(.64,.72,band)),white);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.085,.110,.028)*(.6+.8*g),${moss.toFixed(2)}*smoothstep(.35,.8,vUp+(n-.5)*.9));
-      diffuseColor.rgb=mix(diffuseColor.rgb,vEco*.6,uEco); }` });
+  return mat;
 }
 
-/* 葉のテクスチャをCanvasで描く。透明部の色を葉色で埋め、縁の黒ずみを防ぐ */
-function leafTexture(size,draw,base){
-  const c=document.createElement('canvas'); c.width=c.height=size; const g=c.getContext('2d',{willReadFrequently:true});
-  draw(g,size); const src=g.getImageData(0,0,size,size).data, out=new Uint8Array(size*size*4);
-  for(let y=0;y<size;y++) for(let x=0;x<size;x++){ const a=(y*size+x)*4, b=((size-1-y)*size+x)*4, on=src[a+3]>8;
-    for(let k=0;k<3;k++) out[b+k]=on?src[a+k]:base[k]; out[b+3]=src[a+3]; }
-  const t=new THREE.DataTexture(out,size,size); t.colorSpace=THREE.SRGBColorSpace;
-  t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter; t.generateMipmaps=true; t.anisotropy=4; t.needsUpdate=true; return t;
-}
-const grey=v=>`rgb(${v|0},${v|0},${v*.92|0})`;
-rnd=mulberry(77);
-const TEX={
-  broad:leafTexture(256,(g,s)=>{ for(let i=0;i<150;i++){ const a=rr(0,6.28), r=s*.43*Math.sqrt(rnd());
-      g.save(); g.translate(s/2+Math.cos(a)*r,s/2+Math.sin(a)*r); g.rotate(a+rr(-1,1)); const l=rr(9,16);
-      g.fillStyle=grey(rr(165,250)); g.beginPath(); g.moveTo(-l,0); g.quadraticCurveTo(0,-l*.78,l,0); g.quadraticCurveTo(0,l*.78,-l,0); g.fill();
-      g.strokeStyle='rgba(120,120,100,.5)'; g.beginPath(); g.moveTo(-l,0); g.lineTo(l*.8,0); g.stroke(); g.restore(); } },[205,205,190]),
-  spruce:leafTexture(512,(g,s)=>{ g.lineCap='round';                       // u:枝元→先、v:中央が枝軸
-      const twig=(x,y,a,len)=>{ g.strokeStyle=grey(95); g.lineWidth=3; g.beginPath(); g.moveTo(x,y); g.lineTo(x+Math.cos(a)*len,y+Math.sin(a)*len); g.stroke();
-        for(let d=0;d<len;d+=2.1){ const q=rnd()<.5?-1:1, b=a+q*rr(.45,1.05), l=rr(11,19)*(1-.35*d/len); g.strokeStyle=grey(rr(125,250)); g.lineWidth=rr(1.8,3);
-          const px=x+Math.cos(a)*d, py=y+Math.sin(a)*d; g.beginPath(); g.moveTo(px,py); g.lineTo(px+Math.cos(b)*l,py+Math.sin(b)*l); g.stroke(); } };
-      for(let i=0;i<13;i++) for(const q of[-1,1]){ const t=(i+rnd()*.8)/13, l=s*.49*Math.pow(1-t,.55)*rr(.75,1), a=q*rr(.75,1.15); twig(s*(.02+.86*t),s/2,a,l);
-        for(let k=1;k<4;k++) twig(s*(.02+.86*t)+Math.cos(a)*l*k*.22,s/2+Math.sin(a)*l*k*.22,a+(k%2?1:-1)*rr(.5,.8),l*rr(.25,.42)); }
-      twig(0,s/2,0,s*.96); },[185,185,170]),
-  pine:leafTexture(256,(g,s)=>{ g.lineCap='round'; for(let i=0;i<26;i++){ const a=rr(0,6.28), r=s*.33*Math.sqrt(rnd()), x=s/2+Math.cos(a)*r, y=s/2+Math.sin(a)*r;
-      for(let k=0;k<30;k++){ const b=rr(0,6.28), l=rr(18,36); g.strokeStyle=grey(rr(140,250)); g.lineWidth=2.2; g.beginPath(); g.moveTo(x,y); g.lineTo(x+Math.cos(b)*l,y+Math.sin(b)*l); g.stroke(); } } },[195,195,180]),
-  fern:leafTexture(256,(g,s)=>{ for(let i=0;i<30;i++){ const t=i/30, x=s*(.03+.95*t), l=s*.47*Math.sin(Math.PI*Math.min(1,.22+t*.78))*(1.06-t*.4);
-      for(const q of[-1,1]){ g.fillStyle=grey(rr(170,245)); g.beginPath(); g.moveTo(x-4.6,s/2); g.quadraticCurveTo(x+l*.12,s/2+q*l*.6,x+l*.34,s/2+q*l); g.quadraticCurveTo(x+l*.20+5,s/2+q*l*.5,x+4.6,s/2); g.fill(); } }
-      g.fillStyle=grey(150); g.fillRect(0,s/2-2,s*.97,4); },[205,205,185]),
-};
-const MAT={
-  broad:foliage('broad',{map:TEX.broad}), spruce:foliage('spruce',{map:TEX.spruce,trans:.5}), pine:foliage('pine',{map:TEX.pine,trans:.6}),
-  shrub:foliage('shrub',{map:TEX.broad,fade:210}), heather:foliage('heather',{map:TEX.pine,fade:130}),
-  fern:foliage('fern',{map:TEX.fern,trans:1,fade:115}), grass:foliage('grass',{trans:1.0,fade:105}),
-  bark:solid('bark',.55,['3.','1.1']), rock:solid('rock',.8,['1.6','2.6']),
-};
+const sky=new THREE.Mesh(new THREE.SphereGeometry(600,48,32),new THREE.ShaderMaterial({ side:THREE.BackSide, depthWrite:false, fog:false, uniforms:U,
+  vertexShader:`varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader:`varying vec3 vD; uniform vec3 uZenith;${GLSL_FOG}${GLSL_NOISE}
+    void main(){ vec3 d=normalize(vD); vec3 hz=hazeCol(d); float y=max(d.y,0.);
+      vec3 c=mix(hz,uZenith,smoothstep(0.,.62,y));
+      vec2 cp=d.xz/(d.y+.16)*1.7+uTime*.004; float cl=smoothstep(.52,.86,fb(cp)+.12*vn(cp*6.)); c=mix(c,mix(vec3(1.),uGlow,.4)*1.05,cl*.5*smoothstep(.04,.3,y));
+      float g=max(dot(d,uSun),0.); c+=uGlow*(pow(g,1400.)*9.+pow(g,60.)*.35);
+      float a=atan(d.z,d.x);                                   // 遠景の山並み
+      for(int i=0;i<3;i++){ float fi=float(i); vec2 q=vec2(cos(a),sin(a))*(3.2+fi*1.9)+fi*13.; float r=.19-.05*fi+.13*(fb(q)-.5)+.02*(vn(q*9.)-.5);
+        c=mix(c,mix(hz,uZenith*.55,.34+.12*fi)*mix(.95,1.12,smoothstep(0.,.2,y)),smoothstep(.003,-.003,d.y-r)*smoothstep(-.02,.13,d.y)); }
+      gl_FragColor=vec4(c,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` }));
+sky.renderOrder=-1; sky.frustumCulled=false; scene.add(sky);
 
-/* =====================================================================
-   7. 植物と岩の形状をコードで生成
-   ===================================================================== */
-const V=(x,y,z)=>new THREE.Vector3(x,y,z), UP=V(0,1,0);
-const onSphere=()=>{ const y=rr(-1,1),a=rr(0,6.283),r=Math.sqrt(1-y*y); return V(r*Math.cos(a),y,r*Math.sin(a)); };
-class Geo{
-  constructor(){ this.p=[];this.n=[];this.c=[];this.u=[];this.w=[];this.i=[]; }
-  v(p,n,c,u,v,sw=0,fl=0){ this.p.push(p.x,p.y,p.z);this.n.push(n.x,n.y,n.z);this.c.push(c[0],c[1],c[2]);this.u.push(u,v);this.w.push(sw,fl); return this.p.length/3-1; }
-  quad(a,b,c,d){ this.i.push(a,b,c,a,c,d); }
-  card(o,x,y,nf,cf,sw,fl){ const k=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([s,t])=>{ const p=o.clone().addScaledVector(x,s).addScaledVector(y,t); return this.v(p,nf(p),cf(p),(s+1)/2,(t+1)/2,sw,fl); }); this.quad(...k); }
-  tube(pts,rad,col,seg=6,sway=()=>0){
-    let prev=null; pts.forEach((p,j)=>{ const dir=(pts[j+1]||p).clone().sub(pts[j-1]||p).normalize();
-      const a=V(1,0,0).cross(dir).normalize(); if(a.lengthSq()<.1) a.set(0,0,1); const b=dir.clone().cross(a), ring=[];
-      for(let k=0;k<=seg;k++){ const t=k/seg*6.2832, n=a.clone().multiplyScalar(Math.cos(t)).addScaledVector(b,Math.sin(t));
-        ring.push(this.v(p.clone().addScaledVector(n,rad[j]),n,col(p,j,k%seg),k/seg,j,sway(p))); }
-      if(prev) for(let k=0;k<seg;k++) this.quad(prev[k],prev[k+1],ring[k+1],ring[k]); prev=ring; });
-  }
-  build(){ const g=new THREE.BufferGeometry(), f=(n,a,s)=>g.setAttribute(n,new THREE.Float32BufferAttribute(a,s));
-    f('position',this.p,3);f('normal',this.n,3);f('color',this.c,3);f('uv',this.u,2);f('aWind',this.w,2);g.setIndex(this.i); return g; }
-}
-const swayOf=h=>p=>.16*Math.pow(clamp(p.y/h),2)*h/14;
-
-/* 広葉樹・マツ・低木：樹冠を複数の房 (lobe) で構成し、各房へ枝を伸ばす */
-function crownTree({h,trunkR,lobes,clusters,size,crown0,spread,flat,bark,topLobe=1,lean=.5,detail=1,droop=0,cards=2}){
-  const wood=new Geo, leaf=new Geo, sway=swayOf(h), a0=rr(0,6.28);
-  const axis=t=>V(Math.sin(a0)*lean*Math.sin(t*2.6),h*t,Math.cos(a0)*lean*Math.sin(t*2.1));
-  const cc=V(0,h*(crown0+1)/2,0);
-  if(trunkR){ const n=detail<1?4:9, pts=[],rad=[]; for(let i=0;i<=n;i++){ const t=i/n; pts.push(axis(t*.93).add(V(0,i?0:-.6,0))); rad.push(trunkR*(Math.pow(1-t,.8)*.93+.05)*(i===0?1.75:i===1?1.08:1)); }
-    wood.tube(pts,rad,bark,detail<1?5:8,sway); }
-  const L=Math.max(3,Math.round(lobes*(detail<1?.6:1)));
-  for(let i=0;i<L;i++){
-    const t=(i+.5)/L, y=lerp(crown0,.93,t), ang=a0+i*2.4+rr(-.3,.3), prof=Math.sin(Math.PI*clamp(.20+t*.72));
-    const out=spread*prof*(i===L-1?.1:rr(.55,.95)), base=axis(Math.max(.12,y-.16)), top=axis(y);
-    const ctr=V(top.x+Math.cos(ang)*out,top.y-droop*out,top.z+Math.sin(ang)*out);
-    const rad=spread*lerp(.52,.40*topLobe,t)*rr(.85,1.15)*(detail<1?1.2:1);
-    if(trunkR&&detail===1){ const mid=base.clone().lerp(ctr,.55).add(V(0,-.05*h*prof,0)); const r0=trunkR*.42*(1-t*.6);
-      wood.tube([base,mid,ctr],[r0,r0*.6,r0*.2],bark,5,sway); }
-    const C=Math.max(3,Math.round(clusters*(detail<1?.32:1)));
-    for(let k=0;k<C;k++){
-      const d=onSphere(); if(d.y<-.35) d.y*=-.6; const p=ctr.clone().add(V(d.x*rad,d.y*rad*flat,d.z*rad).multiplyScalar(rr(.62,1.02)));
-      const s=size*rr(.8,1.25)*(detail<1?1.75:1);
-      for(let q=0;q<cards;q++){ const x=onSphere(), y2=onSphere().cross(x).normalize();
-        const nf=v=>v.clone().sub(ctr).normalize().multiplyScalar(.75).add(v.clone().sub(cc).normalize().multiplyScalar(.6)).add(V(0,.3,0)).normalize();
-        const cf=v=>{ const io=clamp(v.distanceTo(ctr)/(rad*1.15)), hi=clamp((v.y-ctr.y)/(rad*flat)*.5+.5), b=(.42+.33*io+.36*hi)*rr(.94,1.06); return [b,b,b]; };
-        leaf.card(p,x.multiplyScalar(s),y2.multiplyScalar(s),nf,cf,sway(p),.035); } }
-  }
-  return { wood:trunkR?wood.build():null, leaf:leaf.build() };
-}
-/* トウヒ：輪生する枝を、屋根形に折ったカードで重ねる */
-function spruceTree({h,r,detail=1}){
-  const wood=new Geo, leaf=new Geo, sway=swayOf(h), n=detail<1?4:8, pts=[],rad=[];
-  for(let i=0;i<=n;i++){ const t=i/n; pts.push(V(0,i?h*t*.95:-.6,0)); rad.push(.017*h*(1-t*.96)*(i?1:1.5)); }
-  wood.tube(pts,rad,p=>[.115,.080,.055],detail<1?5:7,sway);
-  const levels=detail<1?9:23, per=detail<1?4:6;
-  for(let j=0;j<levels;j++){ const t=j/(levels-1), y0=h*lerp(.07,.965,Math.pow(t,.92)), R=r*(Math.pow(1-t,.82)+.11)*rr(.88,1.1);
-    for(let k=0;k<per;k++){ if(t<.2&&rnd()<.25) continue;
-      const y=y0+rr(-.35,.35)*h/levels*(1-t), a=k/per*6.283+j*1.9+rr(-.3,.3), d=V(Math.cos(a),0,Math.sin(a)), s=V(-d.z,0,d.x), len=R*rr(.68,1.15), hw=len*(detail<1?.62:.44)+.14, dr=lerp(.62,-.75,t*t)*rr(.8,1.2);
-      const rows=[0,.55,1].map(u=>{ const c=d.clone().multiplyScalar(len*u).add(V(0,y-dr*len*(u*1.25-u*u*.55),0)); const w=hw;
-        return [-1,0,1].map(q=>{ const p=c.clone().addScaledVector(s,q*w).add(V(0,-Math.abs(q)*w*.75,0));
-          const nn=V(d.x*(.6+.5*u),.6,d.z*(.6+.5*u)).addScaledVector(s,q*.45).normalize(), b=(.38+.62*u)*lerp(.8,1.1,t)*(q?0.9:1.05);
-          return leaf.v(p,nn,[b,b,b],u,(q+1)/2,sway(p)+.02*u,.018*u); }); });
-      for(let i=0;i<2;i++) for(let q=0;q<2;q++) leaf.quad(rows[i][q],rows[i+1][q],rows[i+1][q+1],rows[i][q+1]); } }
-  return { wood:wood.build(), leaf:leaf.build() };
-}
-function blades({n,h,spread,width,bend,base,tip,head}){
-  const g=new Geo; for(let i=0;i<n;i++){ const a=rr(0,6.283), r=spread*Math.sqrt(rnd()), o=V(Math.cos(a)*r,-.06,Math.sin(a)*r), f=rr(0,6.283), s=V(Math.cos(f),0,Math.sin(f)).multiplyScalar(width*rr(.7,1.2)),
-      l=h*rr(.55,1.1), b=V(Math.cos(a),0,Math.sin(a)).multiplyScalar(bend*l*rr(.4,1.2)), nn=V(b.x*.5,1,b.z*.5).normalize(), mid=base.map((c,k)=>lerp(c,tip[k],.55));
-      const p1=o.clone().add(V(0,l*.55,0)).addScaledVector(b,.3), p2=o.clone().add(V(0,l,0)).add(b);
-      const q=[g.v(o.clone().sub(s),nn,base,0,0),g.v(o.clone().add(s),nn,base,1,0),g.v(p1.clone().add(s.clone().multiplyScalar(.75)),nn,mid,1,.5,.05*l),g.v(p1.clone().sub(s.clone().multiplyScalar(.75)),nn,mid,0,.5,.05*l),g.v(p2,nn,tip,.5,1,.15*l)];
-      g.quad(q[0],q[1],q[2],q[3]); g.i.push(q[3],q[2],q[4]);
-      if(head){ const z=head.size*rr(.8,1.2); for(let k=0;k<2;k++){ const x=V(Math.cos(f+k*1.57),head.tall?0:.25,Math.sin(f+k*1.57)).multiplyScalar(z), y=head.tall?V(0,z*4.5,0):V(-Math.sin(f+k*1.57),.2,Math.cos(f+k*1.57)).multiplyScalar(z);
-        g.card(p2,x,y,()=>nn,()=>head.color,.15*l,0); } } }
-  return g.build();
-}
-function fernGeo(){ const g=new Geo, n=8; for(let i=0;i<n;i++){ const a=i/n*6.283+rr(-.3,.3), d=V(Math.cos(a),0,Math.sin(a)), s=V(-d.z,0,d.x), L=rr(.7,1.05), lift=rr(.5,.8);
-    const rows=[0,.35,.7,1].map(u=>[-1,0,1].map(q=>{ const p=d.clone().multiplyScalar(L*u).add(V(0,lift*L*(1.75*u-1.45*u*u)-.03,0)).addScaledVector(s,q*L*.24).add(V(0,-Math.abs(q)*.05,0));
-      const b=.4+.6*u; return g.v(p,V(d.x*.4,.85,d.z*.4).addScaledVector(s,q*.3).normalize(),[b,b,b],u,(q+1)/2,.05*u,.012*u); }));
-    for(let r=0;r<3;r++) for(let q=0;q<2;q++) g.quad(rows[r][q],rows[r+1][q],rows[r+1][q+1],rows[r][q+1]); }
-  return g.build(); }
-function rockGeo(round){                                // 球を平面で削って岩にする
-  let g=new THREE.IcosahedronGeometry(1,3); const p=g.attributes.position, cuts=[...Array(round?7:15)].map(()=>[onSphere(),round?rr(.72,.9):rr(.48,.82)]), v=V(0,0,0), o=rr(0,99);
-  for(let i=0;i<p.count;i++){ v.fromBufferAttribute(p,i); for(const [n,h] of cuts){ const d=v.dot(n)-h; if(d>0) v.addScaledVector(n,-d*.94); }
-    v.multiplyScalar(1+.07*noise(v.x*2.2+o,v.y*2.2+v.z*1.7)+.025*noise(v.x*7+o,v.z*7+v.y*5)); p.setXYZ(i,v.x*1.15,v.y*.78,v.z); }
-  g.computeVertexNormals(); const c=new Float32Array(p.count*3); for(let i=0;i<p.count;i++){ const b=.8+.3*clamp(p.getY(i)+.5); c[i*3]=.245*b; c[i*3+1]=.235*b; c[i*3+2]=.215*b; }
-  g.setAttribute('color',new THREE.BufferAttribute(c,3)); g.setAttribute('aWind',new THREE.BufferAttribute(new Float32Array(p.count*2),2)); return g; }
-function logGeo(){ const g=new Geo, n=6, pts=[],rad=[]; for(let i=0;i<=n;i++){ pts.push(V((i/n-.5)*6,.1*Math.sin(i),.18*Math.sin(i*.9))); rad.push(lerp(.34,.2,i/n)); }
-  const c=[.13,.095,.065]; g.tube(pts,rad,()=>c,9);
-  for(const e of[0,n]){ const nn=V(e?1:-1,0,0), o=g.v(pts[e],nn,[.36,.25,.14],0,0); let q=null; for(let k=0;k<=9;k++){ const t=k/9*6.283, w=g.v(pts[e].clone().add(V(0,Math.cos(t)*rad[e],Math.sin(t)*rad[e])),nn,[.30,.20,.11],0,0); if(q!==null) e?g.i.push(o,w,q):g.i.push(o,q,w); q=w; } }
-  return g.build(); }
-
-/* 樹種の定義。tint は葉色の両端（個体ごとに補間） */
-const barkBrown=()=>{ const b=rr(.85,1.1); return [.150*b,.118*b,.085*b]; };
-const barkGrey =()=>{ const b=rr(.85,1.1); return [.235*b,.215*b,.180*b]; };
-const barkPine =(p)=>{ const t=clamp(p.y/11); return [lerp(.14,.42,t),lerp(.095,.19,t),lerp(.07,.085,t)]; };
-const barkBirch=()=>[.56,.54,.48];
-const SPEC={
-  spruce:{ mat:'spruce', r:2.7, size:[.6,1.25], tint:[0x3c5a2c,0x5b7436], make:d=>spruceTree({h:rr(15,19),r:rr(3.0,3.7),detail:d}) },
-  pine:  { mat:'pine', r:3.0, size:[.65,1.1], tint:[0x56713a,0x7b8a48], make:d=>crownTree({h:rr(13,16),trunkR:.25,lobes:8,clusters:9,size:.80,crown0:.56,spread:rr(3,3.7),flat:.5,bark:barkPine,lean:1.1,detail:d}) },
-  beech: { mat:'broad', r:3.9, size:[.7,1.2], tint:[0x5b7636,0x9c8f42], make:d=>crownTree({h:rr(14,17),trunkR:.36,lobes:12,clusters:14,size:.98,crown0:.34,spread:rr(4.6,5.5),flat:.8,bark:barkGrey,lean:.7,detail:d}) },
-  birch: { mat:'broad', r:2.3, size:[.7,1.2], tint:[0x8c9240,0xc99a3c], make:d=>crownTree({h:rr(12,15),trunkR:.16,lobes:10,clusters:9,size:.66,crown0:.34,spread:rr(2.2,2.7),flat:1.15,bark:barkBirch,lean:.8,detail:d,topLobe:.8,droop:.25}) },
-  alder: { mat:'broad', r:2.6, size:[.6,1.05], tint:[0x55753e,0x7b8a42], make:d=>crownTree({h:rr(8.5,10.5),trunkR:.17,lobes:9,clusters:10,size:.74,crown0:.22,spread:rr(2.8,3.4),flat:.9,bark:barkBrown,lean:1.0,detail:d}) },
-  shrub: { mat:'shrub', size:[.6,1.35], tint:[0x5e7a30,0xb0662c], cast:true, sink:.1, make:()=>crownTree({h:1.7,trunkR:0,lobes:6,clusters:7,size:.34,crown0:.16,spread:1.05,flat:.8,lean:.1}) },
-  heather:{ mat:'heather', size:[.6,1.3], tint:[0x6f6a3c,0x9a5f7c], sink:.06, make:()=>crownTree({h:.55,trunkR:0,lobes:5,clusters:4,size:.21,crown0:.15,spread:.62,flat:.6,lean:0}) },
-  fern:  { mat:'fern', size:[.7,1.35], tint:[0x6d8c35,0xa39a3e], tilt:true, make:()=>({leaf:fernGeo()}) },
-  grass: { mat:'grass', size:[.65,1.35], tint:[0x9aa04a,0xc9b765], tilt:true, make:()=>({leaf:blades({n:13,h:.62,spread:.42,width:.017,bend:.45,base:[.30,.34,.16],tip:[1,1,.9]})}) },
-  reed:  { mat:'grass', size:[.8,1.3], tint:[0x93a04c,0xc2ad62], make:()=>({leaf:blades({n:11,h:1.7,spread:.34,width:.022,bend:.16,base:[.35,.4,.2],tip:[1,1,.85],head:{size:.028,tall:true,color:[.55,.36,.22]}})}) },
-  flower:{ mat:'grass', size:[.8,1.3], tint:[0xffffff,0xf2ecdc], tilt:true, variants:3, make:(d,i)=>({leaf:blades({n:7,h:.55,spread:.4,width:.008,bend:.12,base:[.07,.10,.03],tip:[.16,.22,.06],head:{size:.045,color:[[.92,.90,.82],[.90,.60,.10],[.42,.24,.62]][i]}})}) },
-  rock:  { mat:'rock', size:[.28,1.5], tint:[0xd8d6cf,0xffffff], solid:true, cast:true, variants:5, make:(d,i)=>({wood:rockGeo(i<2)}) },
-  log:   { mat:'bark', size:[.8,1.25], tint:[0xe0d8c8,0xffffff], solid:true, cast:true, variants:2, make:()=>({wood:logGeo()}) },
-};
-const TREES=['spruce','pine','beech','birch','alder'];
-
-/* =====================================================================
-   8. エコトープ規則にもとづく配置と、シーンの組み立て
-   ===================================================================== */
-const forest=new THREE.Group(); scene.add(forest);
-let chunks=[], stats=[];
-const ecoCol=ECOTOPES.map(e=>new THREE.Color(e.color));
-const col3=h=>new THREE.Color(h);
-
-/* 初期視点：川が最もまっすぐ見通せる区間を選び、川の上から谷を眺める */
-function chooseView(){
-  let best=null;
-  for(let z=-80;z<=80;z+=4) for(const q of[-1,1]){ const x=riverX(z), x1=riverX(z+q*50); let bad=0;
-    for(let t=5;t<=70;t+=5) bad+=Math.abs(riverX(z+q*t)-lerp(x,x1,t/50))-.35*riverW(z+q*t);
-    bad+=q<0?6:0; if(!best||bad<best.bad) best={bad,x,x1,z,q}; }
-  const {x,x1,z,q}=best;
-  return { cam:V(x,9.5,z), at:V(lerp(x,x1,.7),6.2,z+q*35) };
-}
-function plant(){
-  const bins={}, put=(key,o)=>(bins[key]??=[]).push(o);
-  const hash=new Map(), HC=8, hk=(i,j)=>i*4096+j;
-  const free=(x,z,r)=>{ const i=Math.floor(x/HC),j=Math.floor(z/HC); for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++) for(const t of hash.get(hk(i+a,j+b))||[]) if((t.x-x)**2+(t.z-z)**2<((t.r+r)*.62)**2) return false; return true; };
-  const claim=(x,z,r)=>{ const k=hk(Math.floor(x/HC),Math.floor(z/HC)); if(!hash.has(k)) hash.set(k,[]); hash.get(k).push({x,z,r}); };
-  SH.fill(0);
-
-  /* 8-1. 高木：樹冠どうしの競争（間隔）を守って置く */
-  const step=2.9, view=chooseView();
-  for(let gz=-R_FAR;gz<R_FAR;gz+=step) for(let gx=-R_FAR;gx<R_FAR;gx+=step){
-    const x=gx+rr(0,step), z=gz+rr(0,step), R=Math.hypot(x,z); if(R>R_FAR-6) continue;
-    const env=environment(x,z), w=ecotopeWeights(env,x,z), e=pick(w), E=ECOTOPES[e];
-    const clump=clamp(1+1.1*noise(x*.055+50,z*.055),.25,2);
-    if(rnd()>E.treeDensity*step*step*2.1*clump*(R>R_NEAR?.7:1)) continue;
-    if(Math.hypot(x-view.cam.x,z-view.cam.z)<8.5) continue;   // 初期視点の周りは空けておく
-    const y=height(x,z); if(y<.45) continue;
-    let q=rnd(), sp='birch'; for(const k in E.trees){ q-=E.trees[k]; if(q<0){ sp=k; break; } }
-    const S=SPEC[sp]; let s=lerp(S.size[0],S.size[1],Math.pow(rnd(),.75));
-    if(e===6) s*=.5; if(e===4) s*=.85;                 // 岩場と尾根では矮小化
-    if(R>R_NEAR) s*=1.15;
-    const r=S.r*s; if(!free(x,z,r)) continue; claim(x,z,r);
-    const far=R>R_NEAR;
-    put(sp+(far?'~':'')+(rnd()*(far?2:4)|0),{x,y:y-.15,z,s,sy:s*rr(.92,1.1),e,t:rnd()});
-    const c=Math.ceil(r*1.3/CELL), ci=Math.round((x-ORG)/CELL), cj=Math.round((z-ORG)/CELL);
-    for(let a=-c;a<=c;a++) for(let b=-c;b<=c;b++){ const i=ci+a,j=cj+b; if(i<0||j<0||i>=N||j>=N) continue;
-      const d=Math.hypot(ORG+i*CELL-x,ORG+j*CELL-z); SH[j*N+i]=Math.min(1,SH[j*N+i]+.8*(1-sstep(r*.5,r*1.5,d))); }
-  }
-  /* 8-2. 下層：エコトープ密度 × 樹冠の影への応答 × 群生ノイズ */
-  const shadeFx={ grass:s=>1-.72*s, flower:s=>1-.95*s, reed:s=>1-.5*s, heather:s=>1-.6*s, shrub:s=>1-.35*s, fern:s=>.45+.95*s, rock:()=>1, log:()=>1 };
-  const under=Object.keys(shadeFx), u=.72, count=ECOTOPES.map(()=>0); let total=0;
-  for(let gz=-R_NEAR;gz<R_NEAR;gz+=u) for(let gx=-R_NEAR;gx<R_NEAR;gx+=u){
-    const x=gx+rr(0,u), z=gz+rr(0,u); if(x*x+z*z>R_NEAR*R_NEAR) continue;
-    const env=environment(x,z), w=ecotopeWeights(env,x,z), e=pick(w), E=ECOTOPES[e]; count[e]++; total++;
-    const shade=sample(SH,x,z); let y=null;
-    for(let i=0;i<under.length;i++){ const sp=under[i], d=E.under[sp]; if(!d) continue;
-      const group=sp==='rock'||sp==='log'?1:clamp(.95+1.5*noise(x*.11+i*71,z*.11-i*33),.08,2.2);
-      if(rnd()>d*u*u*1.25*group*shadeFx[sp](shade)) continue;
-      y??=height(x,z);
-      if(sp==='reed' ? y<-.55||y>.75 : sp==='rock' ? false : y<.12) continue;
-      const S=SPEC[sp]; let s=lerp(S.size[0],S.size[1],sp==='rock'?Math.pow(rnd(),3):rnd());
-      if(sp==='rock'){ if(e===6||e===4) s*=1.65; const r=s*.9; if(s>.7&&!free(x,z,r)) continue; }
-      if(sp==='log'&&!free(x,z,1.2)) continue;
-      if(sp==='shrub'){ if(!free(x,z,.9*s)) continue; claim(x,z,.9*s); }
-      const n=S.variants||3, v=sp==='rock'?(e===0?rnd()*2|0:2+rnd()*3|0):rnd()*n|0;
-      put(sp+v,{x,z,e,s,sy:s*rr(.85,1.15),t:clamp(rnd()*.75+(E.under.heather?.25:0)-(sp==='grass'?shade*.35:0)),
-        y:y-(sp==='rock'?s*rr(.12,.38):sp==='log'?-.18:(S.sink||0)*s+.01), tilt:S.tilt||S.solid});
-    }
-  }
-  stats=count.map(c=>c/total); return bins;
+const mixC=(a,b,t)=>new THREE.Color(a).lerp(new THREE.Color(b),t);
+function setHour(h) {                    // 時刻から太陽の位置と空気の色を決める（東=+X, 南=+Z）
+  const a=Math.PI*(h-4.7)/14.6, el=68*Math.sin(a)*Math.PI/180, t=smooth(.05,.75,Math.sin(el));
+  U.uSun.value.set(Math.cos(a)*Math.cos(el),Math.sin(el),Math.sin(a)*Math.cos(el)).normalize();
+  sunLight.color.copy(mixC('#ffa061','#fff4e2',Math.sqrt(t))); sunLight.intensity=lerp(4.2,5.2,t);
+  U.uSunCol.value.copy(sunLight.color);
+  U.uHaze.value.copy(mixC('#c4b3a6','#bdd3d8',t)); U.uGlow.value.copy(mixC('#ffb870','#fff0cc',t)); U.uZenith.value.copy(mixC('#4a6488','#4585bd',t));
+  hemi.color.copy(mixC('#a9b9d6','#c4dcf0',t)); hemi.groundColor.copy(mixC('#6b5a42','#6f7248',t)); hemi.intensity=lerp(1.7,1.9,t);
+  amb.intensity=.75; renderer.toneMappingExposure=lerp(1.12,.86,t);
+  shadowKey='';
 }
 
-function instanced(geo,mat,list,S,{cast,receive=true}){
-  const g=new THREE.BufferGeometry(); g.index=geo.index; for(const k in geo.attributes) g.setAttribute(k,geo.attributes[k]);
-  const eco=new Float32Array(list.length*3), m=new THREE.InstancedMesh(g,mat,list.length), M=new THREE.Matrix4, Q=new THREE.Quaternion, Q2=new THREE.Quaternion, c=new THREE.Color, a=col3(S.tint[0]), b=col3(S.tint[1]), nn=V(0,1,0);
-  list.forEach((o,i)=>{ Q.setFromAxisAngle(UP,(o.x*12.9898+o.z*78.233)%6.283);
-    if(o.tilt){ const e=.8; nn.set(sample(H,o.x-e,o.z)-sample(H,o.x+e,o.z),2*e,sample(H,o.x,o.z-e)-sample(H,o.x,o.z+e)).normalize(); Q.premultiply(Q2.setFromUnitVectors(UP,nn)); }
-    m.setMatrixAt(i,M.compose(V(o.x,o.y,o.z),Q,V(o.s,o.sy,o.s)));
-    m.setColorAt(i,c.copy(a).lerp(b,o.t)); ecoCol[o.e].toArray(eco,i*3); });
-  g.setAttribute('aEco',new THREE.InstancedBufferAttribute(eco,3));
-  m.castShadow=!!cast; m.receiveShadow=receive; m.computeBoundingSphere(); m.boundingSphere.radius+=3; forest.add(m); return m;
+/* ================================================================
+   6. 植物・岩の形（ジオメトリと質感はすべてコードで生成）
+   ================================================================ */
+const V=(x,y,z)=>new THREE.Vector3(x,y,z), R0=rng(20240611), rr=(a,b)=>a+(b-a)*R0();
+
+function canvasTex(w,h,draw,cut=true) {
+  const c=document.createElement('canvas'); c.width=w; c.height=h; const g=c.getContext('2d',{willReadFrequently:true}); draw(g,w,h);
+  const d=g.getImageData(0,0,w,h).data, o=new Uint8Array(d.length); let s=[0,0,0],n=0;
+  if (cut) for (let i=0;i<d.length;i+=4) if (d[i+3]>200) { s[0]+=d[i]; s[1]+=d[i+1]; s[2]+=d[i+2]; n++; }
+  for (let i=0;i<d.length;i+=4) { const e=cut&&d[i+3]<40; for (let k=0;k<3;k++) o[i+k]=e?s[k]/n:d[i+k]; o[i+3]=d[i+3]; }    // 透明部分の色を平均色で埋めて黒い縁を防ぐ
+  const t=new THREE.DataTexture(o,w,h,THREE.RGBAFormat); t.flipY=false; t.colorSpace=THREE.SRGBColorSpace; t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; t.magFilter=THREE.LinearFilter; t.anisotropy=4;
+  if (!cut) t.wrapS=t.wrapT=THREE.RepeatWrapping; t.needsUpdate=true; return t;
 }
-const WHITE={ tint:[0xffffff,0xffffff] };
-
-function build(seed){
-  forest.traverse(o=>{ if(o.isMesh) { o.geometry.dispose(); if(o.isInstancedMesh) o.dispose(); if(o.userData.own) o.material.dispose(); } }); forest.clear(); chunks=[];
-  rnd=mulberry(seed); seedNoise(rnd); riverPhase=rr(0,6.28);
-  for(let j=0;j<N;j++) for(let i=0;i<N;i++) H[j*N+i]=height(ORG+i*CELL,ORG+j*CELL);
-  HB=boxBlur(boxBlur(H,5),5);
-  const bins=plant();
-
-  for(const key in bins){
-    const far=key.includes('~'), sp=key.replace(/[~\d]+$/,''), vi=+key.match(/\d+$/)[0], S=SPEC[sp], g=S.make(far?.5:1,vi), list=bins[key];
-    if(TREES.includes(sp)){ 
-      const quad=[[],[],[],[]]; list.forEach(o=>quad[(o.x>0)+2*(o.z>0)].push(o));   // 四象限に分け、視野外を描かない
-      for(const q of quad) if(q.length){ instanced(g.wood,MAT.bark,q,WHITE,{cast:!far,receive:!far}); instanced(g.leaf,MAT[S.mat],q,S,{cast:!far,receive:!far}); }
-    } else {                                           // 下層は区画に分け、遠い区画を描かない
-      const T=40, tiles={}; list.forEach(o=>(tiles[Math.floor(o.x/T)+','+Math.floor(o.z/T)]??=[]).push(o));
-      for(const t in tiles) chunks.push(instanced(g.leaf||g.wood,MAT[S.mat],tiles[t],S,{cast:S.cast}));
-    }
-  }
-  buildGround(); buildWater();
-  renderer.shadowMap.needsUpdate=true;
-  drawLegend();
-}
-
-function buildGround(){
-  const n=360, warp=s=>R_FAR*1.02*(s*.42+s*s*s*.58), M=n+1, pos=new Float32Array(M*M*3), col=new Float32Array(M*M*3), eco=new Float32Array(M*M*3), lit=new Float32Array(M*M*3), mix=new Float32Array(M*M*2), idx=[];
-  const gc=ECOTOPES.map(e=>col3(e.ground)), lc=ECOTOPES.map(e=>col3(e.litter));
-  for(let j=0;j<M;j++) for(let i=0;i<M;i++){ const k=j*M+i, x=warp(i/n*2-1), z=warp(j/n*2-1), y=height(x,z), env=environment(x,z), w=ecotopeWeights(env,x,z), sh=sample(SH,x,z);
-    pos.set([x,y,z],k*3);
-    for(let q=0;q<w.length;q++) for(const [A,C] of [[col,gc],[eco,ecoCol],[lit,lc]]){ A[k*3]+=C[q].r*w[q]; A[k*3+1]+=C[q].g*w[q]; A[k*3+2]+=C[q].b*w[q]; }
-    const wet=1-sstep(-.1,.9,y), dk=(1-.22*sh)*(1-.5*wet); for(let c=0;c<3;c++) col[k*3+c]*=dk;
-    mix[k*2]=w[6]; mix[k*2+1]=clamp(.25+.75*sh-w[5]*.5)*(1-wet);
-    if(i<n&&j<n) idx.push(k,k+M,k+1,k+1,k+M,k+M+1); }
-  const g=new THREE.BufferGeometry(); for(const [a,d,s] of [['position',pos,3],['color',col,3],['aEcoC',eco,3],['aLit',lit,3],['aMix',mix,2]]) g.setAttribute(a,new THREE.BufferAttribute(d,s));
-  g.setIndex(idx); g.computeVertexNormals();
-  const mat=patch(new THREE.MeshLambertMaterial({vertexColors:true}),'ground',{
-    vs:`attribute vec3 aEcoC,aLit; attribute vec2 aMix; varying vec3 vE,vLit,vW; varying vec2 vM;`, vb:`vE=aEcoC; vLit=aLit; vM=aMix; vW=position;`,
-    fs:`varying vec3 vE,vLit,vW; varying vec2 vM; float gRock;
-      float relief(vec2 p){ return vn(p*2.6)*.5+vn(p*7.1)*.32+vn(p*17.)*.18; }`,
-    color:`{ vec2 p=vW.xz+vW.y*vec2(.8,.55); float a=vf(p*.22), b=vf(p*1.7+9.), c=vn(p*13.), d=vn(p*27.+4.);
-      vec3 g=diffuseColor.rgb*(.62+.8*a)*(.75+.5*b);
-      g=mix(g,vLit*(.35+1.25*d),vM.y*smoothstep(.36,.60,b*.55+vn(p*21.)*.5));
-      gRock=smoothstep(.34,.60,vM.x+(b-.5)*.7);
-      float str=vf(vec2(vW.y*1.9+a*4.,(p.x+p.y)*.22));
-      vec3 r=mix(vec3(.105,.098,.088),vec3(.31,.29,.255),str)*(.7+.6*c);
-      r=mix(r,vec3(.10,.125,.035),smoothstep(.56,.72,a*.6+b*.5)*.7);
-      g=mix(g,r,gRock); diffuseColor.rgb=mix(g,vE*(.55+.5*b),uEco); }`,
-    normal:`#include <normal_fragment_begin>
-      { float D=length(vW-cameraPosition), k=(1.-smoothstep(18.,75.,D))*mix(.05,.13,gRock)/.07; vec2 p=vW.xz+vW.y*.6; float h0=relief(p);
-        normal=normalize(normal-mat3(viewMatrix)*vec3(relief(p+vec2(.07,0.))-h0,0.,relief(p+vec2(0.,.07))-h0)*k); }` });
-  const m=new THREE.Mesh(g,mat); m.receiveShadow=m.castShadow=true; m.userData.own=1; forest.add(m);
-}
-
-function buildWater(){
-  const pos=[],dep=[],idx=[],A=14; let r=0;
-  for(let z=-R_FAR;z<=R_FAR;z+=1.5,r++) for(let i=0;i<=A;i++){ const w=riverW(z)+5, x=riverX(z)+(i/A*2-1)*w; pos.push(x,0,z); dep.push(-height(x,z)); if(r&&i){ const k=r*(A+1)+i; idx.push(k-A-2,k-1,k-A-1,k-A-1,k-1,k); } }
-  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('aDepth',new THREE.Float32BufferAttribute(dep,1)); g.setIndex(idx);
-  const mat=new THREE.ShaderMaterial({ transparent:true, depthWrite:false, fog:true, side:THREE.DoubleSide,
-    uniforms:{ fogColor:{value:new THREE.Color},fogDensity:{value:0},fogNear:{value:1},fogFar:{value:2}, uTime:U.uTime },
-    vertexShader:`attribute float aDepth; varying float vDp; varying vec3 vW;
-      #include <fog_pars_vertex>
-      void main(){ vDp=aDepth; vW=position; vec4 mvPosition=viewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mvPosition;
-      #include <fog_vertex>
-      }`,
-    fragmentShader:`uniform float uTime; varying float vDp; varying vec3 vW; ${GN}
-      #include <fog_pars_fragment>
-      float rip(vec2 p){ return vn(p*vec2(1.6,.8)+vec2(0.,uTime*.55))*.6+vn(p*vec2(3.7,2.1)+vec2(uTime*.2,uTime*.9))*.4; }
-      void main(){ if(vDp<0.) discard; vec3 v=normalize(cameraPosition-vW); float D=distance(cameraPosition,vW), e=.12, h=rip(vW.xz);
-        vec3 n=normalize(vec3(h-rip(vW.xz+vec2(e,0.)),e*mix(9.,34.,smoothstep(12.,80.,D)),h-rip(vW.xz+vec2(0.,e))));
-        float F=.03+.97*pow(1.-max(dot(n,v),0.),5.); vec3 r=reflect(-v,n);
-        float tree=smoothstep(.56,.24,r.y+.16*(vf(vW.xz*.16+n.xz*2.)-.5));
-        vec3 refl=mix(mix(haze(r),vec3(.42,.58,.70),smoothstep(.1,.7,r.y)),vec3(.235,.250,.140),tree*.85);
-        vec3 c=mix(vec3(.165,.180,.115),refl,clamp(F*1.5+.16,0.,1.));
-        c+=vec3(1.,.88,.66)*pow(max(dot(r,${SUN_GLSL}),0.),220.)*.9;
-        float foam=smoothstep(.10,.0,vDp)*smoothstep(.45,.7,vn(vW.xz*5.+uTime*.4)); c=mix(c,vec3(.8,.82,.78),foam*.35);
-        gl_FragColor=vec4(c,clamp(.25+vDp*1.1,0.,.93)*smoothstep(0.,.08,vDp));
-        #include <fog_fragment>
-      }` });
-  const m=new THREE.Mesh(g,mat); m.userData.own=1; m.renderOrder=2; forest.add(m);
-}
-
-/* =====================================================================
-   9. 操作と描画ループ
-   ===================================================================== */
-const $=s=>document.querySelector(s), legend=$('#legend'), probe=$('#probe');
-let ecoOn=false;
-function drawLegend(){
-  $('#legend ul').innerHTML=ECOTOPES.map((e,i)=>`<li><i style="background:#${e.color.toString(16).padStart(6,'0')}"></i><span>${e.name}</span><span class="pct">${Math.round(stats[i]*100)}%</span><small>${e.note}</small></li>`).join('');
-  probe.textContent='地面をクリックすると、その地点の環境値を表示します。';
-}
-$('#bEco').onclick=e=>{ ecoOn=!ecoOn; e.currentTarget.setAttribute('aria-pressed',ecoOn); legend.hidden=!ecoOn; };
-
-function resetView(){ const v=chooseView(); camera.position.copy(v.cam); controls.target.copy(v.at); controls.update(); }
-function regenerate(seed,first){
-  $('#load').classList.remove('done'); $('#load').textContent='森を育てています…';
-  setTimeout(()=>{ try{ build(seed); resetView(); }catch(err){ $('#load').textContent='森を生成できませんでした: '+err.message; throw err; }
-    requestAnimationFrame(()=>requestAnimationFrame(()=>$('#load').classList.add('done'))); },first?30:60);
-}
-$('#bNew').onclick=()=>regenerate(Math.random()*1e9|0);
-
-let down=null; const ray=new THREE.Raycaster;
-renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
-renderer.domElement.addEventListener('pointerup',e=>{
-  if(!ecoOn||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5) return;
-  ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),camera);
-  const o=ray.ray.origin,d=ray.ray.direction;
-  for(let t=1,s=.5;t<400;t+=s,s*=1.01){ const x=o.x+d.x*t,y=o.y+d.y*t,z=o.z+d.z*t; if(Math.hypot(x,z)>R_FAR) break;
-    if(y<height(x,z)){ const v=environment(x,z), w=ecotopeWeights(v,x,z), i=w.indexOf(Math.max(...w));
-      document.querySelectorAll('#legend li').forEach((l,k)=>l.classList.toggle('hit',k===i));
-      probe.textContent=`${ECOTOPES[i].name}（適合度 ${Math.round(w[i]*100)}%） 標高 ${v.elev.toFixed(1)} m、傾斜 ${v.slope.toFixed(0)}°、日射 ${v.sun.toFixed(2)}、相対標高 ${v.rel.toFixed(1)} m、湿り気 ${v.wet.toFixed(2)}、開け具合 ${v.open.toFixed(2)}`; return; } }
+const grey=(a,b)=>{ const v=rr(a,b)|0; return `rgb(${v},${v},${v})`; };
+function leaf(g,x,y,l,w,a,fill) { g.save(); g.translate(x,y); g.rotate(a); g.fillStyle=fill; g.beginPath(); g.moveTo(0,0); g.quadraticCurveTo(l*.4,-w,l,0); g.quadraticCurveTo(l*.4,w,0,0); g.fill(); g.restore(); }
+const texLeaves=(l,w,n,flower)=>canvasTex(256,256,(g)=>{
+  for (let i=0;i<n;i++) { const a=rr(0,6.28), d=Math.sqrt(R0())*104, x=128+Math.cos(a)*d, y=128+Math.sin(a)*d, sh=.6+.4*i/n;
+    leaf(g,x,y,rr(.75,1.2)*l,rr(.8,1.2)*w,a+rr(-1.3,1.3), flower ? `rgb(${88*sh|0},${rr(112,140)*sh|0},${52*sh|0})` : grey(150*sh,255*sh)); }
+  if (flower) for (let i=0;i<30;i++) { const a=rr(0,6.28),d=Math.sqrt(R0())*100,x=128+Math.cos(a)*d,y=128+Math.sin(a)*d; for(let k=0;k<5;k++) leaf(g,x,y,15,7,k*1.257+a,`rgb(${rr(215,245)|0},${rr(75,105)|0},${rr(52,75)|0})`); }
 });
+const texFrond=(droop,dens)=>canvasTex(256,256,(g)=>{   // 根元(y=0)から先端(y=256)へ伸びる枝葉
+  g.lineCap='round'; g.strokeStyle='rgb(120,110,95)'; g.lineWidth=4; g.beginPath(); g.moveTo(128,0); g.lineTo(128,245); g.stroke();
+  for (let i=0;i<dens;i++) { const t=i/dens, y=6+t*236, L=112*Math.pow(Math.sin(Math.PI*Math.min(1,.16+t*.86)),.7)*rr(.75,1.05)+8;
+    for (const s of [-1,1]) { const ex=128+s*L, ey=y+L*droop; g.strokeStyle=grey(140,235); g.lineWidth=rr(5,9); g.beginPath(); g.moveTo(128,y); g.quadraticCurveTo(128+s*L*.6,y+L*droop*.3,ex,ey); g.stroke();
+      for (let k=0;k<7;k++) { const q=.25+k*.11, x=128+s*L*q, yy=y+L*droop*q*q; g.lineWidth=3.2; g.strokeStyle=grey(150,255); g.beginPath(); g.moveTo(x,yy); g.lineTo(x+s*rr(3,9),yy+rr(8,17)); g.stroke(); } } }
+});
+const texFern=canvasTex(128,256,(g)=>{ g.strokeStyle='rgb(170,170,130)'; g.lineWidth=3; g.beginPath(); g.moveTo(64,0); g.lineTo(64,250); g.stroke();
+  for (let i=0;i<27;i++) { const t=i/27,y=22+t*226,L=58*Math.sin(Math.PI*Math.pow(1-t,.75)*.86+.1); for(const s of [-1,1]) leaf(g,64,y,Math.max(4,L),6.2-t*3.5,s>0?.32:Math.PI-.32,grey(165,250)); } });
+const texNeedle=canvasTex(256,256,(g)=>{ g.lineCap='round'; for (let i=0;i<95;i++) { const a=rr(0,6.28),d=Math.sqrt(R0())*92,x=128+Math.cos(a)*d,y=128+Math.sin(a)*d,sh=.55+.45*i/95;
+  for(let k=0;k<16;k++){ const b=rr(0,6.28),l=rr(14,27); g.strokeStyle=grey(150*sh,255*sh); g.lineWidth=2.3; g.beginPath(); g.moveTo(x,y); g.lineTo(x+Math.cos(b)*l,y+Math.sin(b)*l); g.stroke(); } } });
+const texBark=canvasTex(256,256,(g,w,h)=>{ g.fillStyle='rgb(175,175,175)'; g.fillRect(0,0,w,h); for(let i=0;i<1500;i++){ const x=rr(0,w),y=rr(-40,h),v=rr(95,245)|0; g.fillStyle=`rgba(${v},${v},${v},.42)`; const l=rr(10,60),b=rr(1,4); for(const q of [0,h]){ g.fillRect(x,y+q,b,l); g.fillRect(x-w,y+q,b,l); } } },false);
+const texBirch=canvasTex(128,256,(g,w,h)=>{ g.fillStyle='rgb(236,232,222)'; g.fillRect(0,0,w,h); for(let i=0;i<70;i++){ g.fillStyle=`rgba(50,42,38,${rr(.25,.85)})`; g.fillRect(rr(-20,w),rr(0,h),rr(6,46),rr(1,4)); } for(let i=0;i<5;i++){ g.fillStyle='rgba(38,32,30,.85)'; g.beginPath(); g.ellipse(rr(15,112),rr(15,h-15),rr(8,14),rr(4,8),0,0,7); g.fill(); } },false);
 
-function resize(){ camera.aspect=innerWidth/innerHeight; camera.fov=camera.aspect<1?62:48; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); }
-addEventListener('resize',resize); resize();
-
-const clock=new THREE.Clock(); let slow=0;
-function frame(){
-  const dt=Math.min(clock.getDelta(),.1);
-  if(!calm) U.uTime.value+=dt;
-  U.uEco.value+=((ecoOn?.88:0)-U.uEco.value)*Math.min(1,dt*7);
-  controls.update();
-  const t=controls.target, r=Math.hypot(t.x,t.z); if(r>100){ const k=100/r-1, dx=t.x*k,dz=t.z*k; t.x+=dx;t.z+=dz; camera.position.x+=dx;camera.position.z+=dz; }
-  const gy=Math.max(height(camera.position.x,camera.position.z),0)+1.4; if(camera.position.y<gy){ camera.position.y=gy; camera.lookAt(t); }
-  sky.position.copy(camera.position);
-  for(const m of chunks){ const b=m.boundingSphere; m.visible=b.center.distanceTo(camera.position)-b.radius<(m.castShadow?215:112)||renderer.shadowMap.needsUpdate; }
-  renderer.render(scene,camera);
-  slow=dt>.034?slow+1:Math.max(0,slow-2);              // 重い環境では解像度を段階的に下げる
-  if(slow>45&&dpr>.8){ dpr=Math.max(.8,dpr*.8); renderer.setPixelRatio(dpr); slow=0; }
+class Mesher {                           // 頂点を積み上げて BufferGeometry にまとめる
+  constructor() { this.p=[]; this.n=[]; this.u=[]; this.c=[]; this.i=[]; }
+  card(o,right,up,nrm,c0,c1=c0) {        // o を下辺中央とする四角形
+    const b=this.p.length/3, w=right, q=[[-1,0,0,0,c0],[1,0,1,0,c0],[1,1,1,1,c1],[-1,1,0,1,c1]];
+    for (const [s,t,u,v,c] of q) { this.p.push(o.x+w.x*s+up.x*t,o.y+w.y*s+up.y*t,o.z+w.z*s+up.z*t); const n=typeof nrm==='function'?nrm(s,t):nrm; this.n.push(n.x,n.y,n.z); this.u.push(u,v); this.c.push(c.r,c.g,c.b); }
+    this.i.push(b,b+1,b+2,b,b+2,b+3);
+  }
+  tube(pts,rad,sides,c) {
+    const b=this.p.length/3; let len=0;
+    pts.forEach((p,k)=>{ const d=(pts[k+1]||p).clone().sub(pts[k-1]||p).normalize(), a=V(0,0,1).cross(d).lengthSq()<1e-3?V(1,0,0):V(0,0,1).cross(d).normalize(), e=d.clone().cross(a); if(k) len+=p.distanceTo(pts[k-1]);
+      for(let s=0;s<=sides;s++){ const t=s/sides*6.28318, n=a.clone().multiplyScalar(Math.cos(t)).addScaledVector(e,Math.sin(t)); this.p.push(p.x+n.x*rad[k],p.y+n.y*rad[k],p.z+n.z*rad[k]); this.n.push(n.x,n.y,n.z); this.u.push(s/sides*2,len*.4); const q=typeof c==='function'?c(p.y):c; this.c.push(q.r,q.g,q.b); } });
+    for(let k=0;k<pts.length-1;k++) for(let s=0;s<sides;s++){ const x=b+k*(sides+1)+s,y=x+sides+1; this.i.push(x,x+1,y,y,x+1,y+1); }
+  }
+  geo() { const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(this.p,3)); g.setAttribute('normal',new THREE.Float32BufferAttribute(this.n,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(this.u,2)); g.setAttribute('color',new THREE.Float32BufferAttribute(this.c,3)); g.setIndex(this.i); return g; }
 }
-regenerate(7,true);
-renderer.setAnimationLoop(frame);
+const col=(h,m=1)=>new THREE.Color(h).multiplyScalar(m);
+const rdir=()=>{ const y=rr(-1,1),a=rr(0,6.28),r=Math.sqrt(1-y*y); return V(r*Math.cos(a),y,r*Math.sin(a)); };
+
+/** 葉の房(lobe)に葉カードを散らす。法線は樹冠中心から外向きにして柔らかい陰影にする */
+function lobes(m,list,center,ext,count,size,c) {
+  const vol=list.reduce((s,l)=>s+l.r*l.r,0);
+  for (const l of list) for (let i=0,n=Math.max(3,Math.round(count*l.r*l.r/vol));i<n;i++) {
+    const d=rdir(); if (d.y<-.35) d.y*=-.6; const p=l.p.clone().add(V(d.x*l.r,d.y*l.r*(l.f||.8),d.z*l.r).multiplyScalar(rr(.6,1)));
+    const q=p.clone().sub(center).divide(ext), out=q.clone().multiplyScalar(.6).add(d.clone().multiplyScalar(.7)).add(V(0,.25,0)).normalize();
+    const ao=clamp(.32+.42*Math.min(1,q.length())+.30*(q.y*.5+.5)+.12*d.y,.25,1.1);
+    const a=rdir(), up=a.clone().cross(rdir()).normalize(), rt=up.clone().cross(a).normalize(), s=size*rr(.75,1.2);
+    m.card(p.addScaledVector(up,-s/2),rt.multiplyScalar(s/2),up.clone().multiplyScalar(s),out,col(c,ao));
+  }
+}
+
+const BUILD={
+  cedar(lo){ const w=new Mesher(), f=new Mesher(), H=19, sway=V(rr(-.2,.2),0,rr(-.2,.2));
+    const at=t=>V(sway.x*Math.sin(t*3),t*H,sway.z*Math.sin(t*2.4));
+    w.tube([0,.03,.2,.5,.8,1].map(at),[.48,.34,.28,.2,.1,.02],lo?4:8,col('#8f6a54',1.35));
+    const W=lo?15:25; for(let i=0;i<W;i++){ const t=lerp(.2,.965,Math.pow(i/(W-1),.9)), L=2.75*Math.pow(1-t,.62)*smooth(.1,.36,t)+.4, k=lo?5:Math.round(lerp(8,5,t)), o=rr(0,6.28);
+      for(let j=0;j<k;j++){ const a=o+j*6.283/k+rr(-.25,.25), l=L*rr(.8,1.15), dir=V(Math.cos(a),lerp(-.42,.55,t*t)+rr(-.1,.1),Math.sin(a)).normalize(), side=V(-Math.sin(a),rr(-.65,.65),Math.cos(a)).normalize();
+        const n=V(Math.cos(a)*.75,.65,Math.sin(a)*.75).normalize(); f.card(at(t+rr(-.022,.022)),side.multiplyScalar(l*(lo?.78:.46)),dir.multiplyScalar(l),n,col('#466636',.36),col('#64873f',.8+.3*t)); } }
+    for(let j=0;j<3;j++){ const a=j*1.05; f.card(at(.9),V(Math.cos(a)*.5,0,Math.sin(a)*.5),V(0,2.3,0),V(0,1,0),col('#5d8a48',.8),col('#6f9a50',1.05)); }
+    return [w.geo(),f.geo()]; },
+  beech(lo){ const w=new Mesher(), f=new Mesher(), L=[], b=V(rr(-.3,.3),6.2,rr(-.3,.3));
+    w.tube([V(0,-.2,0),V(0,.5,0),V(b.x*.4,3,b.z*.4),b,V(b.x*1.5,11,b.z)],[.55,.36,.3,.24,.06],lo?4:8,col('#a5a496'));
+    for(let i=0;i<11;i++){ const y=lerp(6,13.2,i/10), a=i*2.4+rr(-.3,.3), r=3.1*Math.sqrt(Math.max(.05,1-Math.pow((y-8.8)/5.2,2)))*rr(.62,.86); L.push({p:V(Math.cos(a)*r*.82,y,Math.sin(a)*r*.82),r:rr(1.35,1.9),f:.72}); }
+    L.push({p:V(0,13.4,0),r:1.3,f:.8},{p:V(0,9.5,0),r:2.2,f:.9});
+    if(!lo) for(const l of L.slice(0,9)) w.tube([V(b.x,lerp(4,l.p.y,.45),b.z),l.p.clone().multiplyScalar(.55).setY(lerp(4.6,l.p.y,.8)),l.p],[.13,.08,.02],4,col('#98968a'));
+    lobes(f,L,V(0,9,0),V(3.8,5.4,3.8),lo?56:270,lo?2.9:1.55,'#86a743'); return [w.geo(),f.geo()]; },
+  pine(lo){ const w=new Mesher(), f=new Mesher(), L=[], bx=rr(.5,1)*(R0()<.5?-1:1), at=t=>V(bx*Math.sin(t*4.2)*t,t*13,.6*Math.sin(t*5+1)*t);
+    w.tube([0,.04,.2,.4,.6,.8,.95].map(at),[.44,.33,.28,.24,.19,.12,.04],lo?4:7,y=>mixC('#8a7263','#c08561',smooth(3,8,y)));
+    for(let i=0;i<9;i++){ const t=lerp(.56,1,i/8), a=i*2.3+rr(-.4,.4), r=lerp(2.9,.4,Math.pow(i/8,1.4))*rr(.8,1.1), o=at(t), p=o.clone().add(V(Math.cos(a)*r,rr(.2,.7),Math.sin(a)*r)); L.push({p,r:rr(1.05,1.6),f:.38}); if(!lo) w.tube([at(t-.06),o.clone().lerp(p,.6).setY(o.y),p],[.1,.06,.02],4,col('#b07a5a')); }
+    lobes(f,L,V(0,10,0),V(3.6,3.4,3.6),lo?42:165,lo?2.3:1.35,'#5c7f3e'); return [w.geo(),f.geo()]; },
+  birch(lo){ const w=new Mesher(), f=new Mesher(), L=[], c=rr(-.4,.4);
+    const at=t=>V(c*t*t,t*13,c*.6*Math.sin(t*3)); w.tube([0,.05,.3,.6,.85,1].map(at),[.25,.18,.15,.1,.05,.01],lo?4:7,col('#ffffff'));
+    for(let i=0;i<12;i++){ const t=lerp(.38,1,i/11), a=i*2.5, r=1.45*Math.sin(Math.PI*lerp(.28,.97,i/11)); const p=at(t).add(V(Math.cos(a)*r,0,Math.sin(a)*r)); L.push({p,r:rr(.75,1.1),f:.95}); if(!lo&&i<9) w.tube([at(t-.09),p],[.05,.012],4,col('#8f8579')); }
+    lobes(f,L,V(0,9,0),V(2.2,4.6,2.2),lo?44:190,lo?1.9:1.05,'#a9bd55'); return [w.geo(),f.geo()]; },
+  alder(lo){ const w=new Mesher(), f=new Mesher(), L=[];
+    for(let s=0;s<3;s++){ const a=s*2.1+rr(-.3,.3), q=t=>V(Math.cos(a)*(.15+1.5*t*t),t*9.4,Math.sin(a)*(.15+1.5*t*t)); w.tube([0,.15,.4,.7,1].map(q),[.24,.17,.13,.08,.02],lo?4:6,col('#8f877a',1.2));
+      for(let i=0;i<4;i++){ const p=q(lerp(.4,1,i/3)), b=a+rr(-1.6,1.6); L.push({p:p.add(V(Math.cos(b)*.9,rr(-.2,.3),Math.sin(b)*.9)),r:rr(1,1.4),f:.85}); } }
+    lobes(f,L,V(0,6.6,0),V(3,3.9,3),lo?46:200,lo?2.2:1.2,'#6d9447'); return [w.geo(),f.geo()]; },
+  sasa(){ const f=new Mesher(); for(let i=0;i<20;i++){ const a=rr(0,6.28), r=rr(0,.65), h=rr(.55,1.0), d=V(Math.cos(a)*rr(.2,.6),1,Math.sin(a)*rr(.2,.6)).normalize(), b=rr(0,3.14); f.card(V(Math.cos(a)*r,h*rr(-.1,.25),Math.sin(a)*r),V(Math.cos(b)*.4,0,Math.sin(b)*.4),d.multiplyScalar(h*.95),V(Math.cos(a)*.4,1,Math.sin(a)*.4).normalize(),col('#7f9a45',.4),col('#93ac50',1)); } return [null,f.geo()]; },
+  fern(){ const f=new Mesher(), n=9; for(let i=0;i<n;i++){ const a=i*6.283/n+rr(-.2,.2), l=rr(.7,1), s=V(-Math.sin(a)*.17,0,Math.cos(a)*.17), d1=V(Math.cos(a)*.42*l,.55*l,Math.sin(a)*.42*l), nn=V(Math.cos(a)*.35,1,Math.sin(a)*.35).normalize();
+      f.card(V(0,0,0),s,d1.clone().multiplyScalar(1.25).setY(d1.y*.95),nn,col('#4f8a3c',.4),col('#6aa84a',1)); } return [null,f.geo()]; },
+  azalea(){ const w=new Mesher(), f=new Mesher(); for(let i=0;i<4;i++){ const a=i*1.6; w.tube([V(0,-.1,0),V(Math.cos(a)*.35,.8,Math.sin(a)*.35)],[.04,.015],4,col('#5d4c40')); }
+    lobes(f,[{p:V(.1,.85,0),r:.62},{p:V(-.4,.68,.2),r:.45},{p:V(.35,.62,-.35),r:.45},{p:V(0,.65,.5),r:.4}],V(0,.7,0),V(1,.9,1),58,.62,'#ffffff'); return [w.geo(),f.geo()]; },
+  reed(){ return [null,blades(15,1.45,.022,.4,'#6f8440','#b9b56c',.32)]; },
+};
+function blades(n,h,w,r,c0,c1,lean) {
+  const m=new Mesher();
+  for(let i=0;i<n;i++){ const a=rr(0,6.28), d=Math.sqrt(R0())*r, H=h*rr(.55,1), b=rr(0,3.14), x=Math.cos(a)*d,z=Math.sin(a)*d, lx=Math.cos(a+rr(-1,1))*lean*H, lz=Math.sin(a+rr(-1,1))*lean*H, wx=Math.cos(b)*w, wz=Math.sin(b)*w, k=m.p.length/3;
+    const P=[[-1,0],[1,0],[-.75,.5],[.75,.5],[0,1]]; for(const [s,t] of P){ m.p.push(x+wx*s+lx*t*t,H*t,z+wz*s+lz*t*t); m.n.push(lx*.25,1,lz*.25); m.u.push(0,0); const c=mixC(c0,c1,t).multiplyScalar(lerp(.45,1.05,t)); m.c.push(c.r,c.g,c.b); }
+    m.i.push(k,k+1,k+3,k,k+3,k+2,k+2,k+3,k+4); }
+  return m.geo();
+}
+function lilyGeo() { const m=new Mesher(); for(let i=0;i<3;i++){ const x=rr(-.15,.15),z=rr(-.15,.15),h=rr(.55,.8); m.tube([V(x,0,z),V(x*1.4,h,z*1.4)],[.008,.006],3,col('#6d8a3c'));
+    for(let k=0;k<6;k++){ const a=k*1.047; m.card(V(x*1.4,h,z*1.4),V(-Math.sin(a)*.028,0,Math.cos(a)*.028),V(Math.cos(a)*.09,.07,Math.sin(a)*.09),V(0,1,0),col('#f0a81c'),col('#ffd04a')); } } return m.geo(); }
+function rockGeo(k,moss) {
+  const g=new THREE.IcosahedronGeometry(1,4), p=g.attributes.position, n0=makeNoise(k*77+5), c=[], cuts=[...Array(9)].map(()=>[rdir(),rr(.62,.9)]), v=V(0,0,0);
+  for(let i=0;i<p.count;i++){ v.fromBufferAttribute(p,i); for(const [d,h] of cuts){ const q=v.dot(d); if(q>h) v.addScaledVector(d,(h-q)*.92); } v.multiplyScalar(1+.09*n0(v.x*2+v.y,v.z*2-v.y)+.035*n0(v.x*7+v.y*5,v.z*7)); v.x*=1.2; p.setXYZ(i,v.x,v.y,v.z); }
+  // 頂点を共有しない形状のため、位置から滑らかな法線を求め直す
+  g.computeVertexNormals(); const acc=new Map(), nm=g.attributes.normal, key=i=>`${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
+  for(let i=0;i<p.count;i++){ const q=key(i); if(!acc.has(q)) acc.set(q,V(0,0,0)); acc.get(q).add(V(nm.getX(i),nm.getY(i),nm.getZ(i))); }
+  for(let i=0;i<p.count;i++){ const q=acc.get(key(i)).clone().normalize(); nm.setXYZ(i,q.x,q.y,q.z); const s=smooth(.25,.75,q.y+.35*n0(p.getX(i)*3,p.getZ(i)*3))*moss, k2=mixC(moss?'#5f6159':'#76726a','#62773a',s).multiplyScalar(lerp(.6,1.05,clamp(p.getY(i)*.5+.6))); c.push(k2.r,k2.g,k2.b); }
+  g.setAttribute('color',new THREE.Float32BufferAttribute(c,3)); return g;
+}
+
+/* ================================================================
+   7. インスタンス描画（カメラ距離で高精細・簡略の形を切り替える）
+   ================================================================ */
+const plants=new THREE.Group(); scene.add(plants);
+const foliageMat=(map,ref,wind,flutter=.02,graze=false)=>patch(new THREE.MeshLambertMaterial({ map, vertexColors:true, side:THREE.DoubleSide, alphaTest:.42, alphaToCoverage:true }),{ foliage:1, wind, ref, flutter, graze });
+const barkMat=(map,ref,wind)=>patch(new THREE.MeshLambertMaterial({ map, vertexColors:true }),{ wind, ref });
+const TEX={ cedar:texFrond(.42,30), beech:texLeaves(26,9,240), pine:texNeedle, birch:texLeaves(19,8,190), alder:texLeaves(24,11,200), sasa:texLeaves(58,9,46), fern:texFern, azalea:texLeaves(20,7,210,true) };
+
+function inst(geo,mat,cap,cast) {
+  const m=new THREE.InstancedMesh(geo,mat,cap); m.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(cap*3),3); m.count=0; m.frustumCulled=false; m.castShadow=cast; m.receiveShadow=true;
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); plants.add(m); return m;
+}
+const commit=m=>{ for(const [a,n] of [[m.instanceMatrix,16],[m.instanceColor,3]]){ a.clearUpdateRanges(); a.addUpdateRange(0,m.count*n); a.needsUpdate=true; } m.visible=m.count>0; };
+
+class Flora {
+  constructor(sets,{near,far,cap,cast}) { this.near=near; this.far=far; this.cap=cap; this.sets=sets.map(lods=>lods.map(parts=>parts.map(([g,m])=>inst(g,m,cap,cast)))); }
+  set(list) { const o=new THREE.Object3D(), c=new THREE.Color(), n=list.length; this.n=n; this.mat=new Float32Array(n*16); this.col=new Float32Array(n*3); this.v=new Uint8Array(n);
+    list.forEach((p,i)=>{ o.position.set(p.x,p.y,p.z); o.rotation.set(0,p.rot,0); o.scale.set(p.s,p.sy,p.s); o.updateMatrix(); this.mat.set(o.matrix.elements,i*16);
+      const h=p.hue||0; c.setRGB(p.tint*(1+.16*h),p.tint*(1+.02*h),p.tint*(1-.12*h)); c.toArray(this.col,i*3); this.v[i]=p.v%this.sets.length; }); }
+  update(cx,cz) { const near=this.near**2, far=this.far**2;
+    for(const s of this.sets) for(const l of s) for(const m of l) m.count=0;
+    for(let i=0;i<this.n;i++){ const d=(this.mat[i*16+12]-cx)**2+(this.mat[i*16+14]-cz)**2; if(d>far) continue; const L=this.sets[this.v[i]], parts=L[d>near&&L[1]?1:0];
+      for(const m of parts){ if(m.count>=this.cap) continue; const k=m.count++; m.instanceMatrix.array.set(this.mat.subarray(i*16,i*16+16),k*16); m.instanceColor.array.set(this.col.subarray(i*3,i*3+3),k*3); } }
+    for(const s of this.sets) for(const l of s) for(const m of l) commit(m); }
+}
+const flora={};
+for (const k in TREES) { const ref=TREES[k].height, fm=foliageMat(TEX[k],ref,.16,.025,k!=='cedar'), bm=barkMat(k==='birch'?texBirch:texBark,ref,.16);
+  flora[k]=new Flora([0,1].map(()=>[0,1].map(lo=>{ const [w,f]=BUILD[k](lo); return [[w,bm],[f,fm]]; })),{ near:72, far:999, cap:2600, cast:true }); }
+const twig=barkMat(texBark,1,.02);
+const bladeMat=(ref,wind,fade)=>patch(new THREE.MeshLambertMaterial({ vertexColors:true, side:THREE.DoubleSide }),{ foliage2:1, wind, ref, fade });
+for (const k of ['sasa','fern','azalea']) { const fm=foliageMat(TEX[k],1,.035,.008,k==='azalea');
+  flora[k]=new Flora([0,1].map(()=>{ const [w,f]=BUILD[k](); return [w?[[w,twig],[f,fm]]:[[f,fm]]]; }),{ near:999, far:115, cap:5000, cast:k!=='fern' }); }
+flora.reed=new Flora([[[[BUILD.reed()[1],bladeMat(1.7,.16)]]]],{ near:999, far:130, cap:5000, cast:false });
+const rockMat=patch(new THREE.MeshLambertMaterial({ vertexColors:true }),{ color:'{ float a=fb(vW.xz*3.+vW.y*4.),b=vn(vW.xz*17.+vW.y*21.); diffuseColor.rgb*=.62+.5*a+.28*b; diffuseColor.rgb*=mix(.55,1.,smoothstep(.02,.3,vW.y)); }' });
+flora.rock=new Flora([[1,0],[2,0],[3,1],[4,1]].map(([k,m])=>[[[rockGeo(k,m),rockMat]]]),{ near:999, far:200, cap:2600, cast:true });
+
+/* 草は数が多いので、16m四方の区画ごとに必要になった時点で規則を評価して生成する */
+const GR=58, CH=16, grass=inst(blades(9,.62,.016,.3,'#6f8436','#adbd5c',.38),bladeMat(.6,.075,GR),52000,false), lily=inst(lilyGeo(),bladeMat(.7,.05,GR),4000,false);
+let chunks=new Map();
+function chunk(ci,cj) {
+  const key=ci+','+cj; if (chunks.has(key)) return chunks.get(key);
+  const r=rng(seed*31+ci*7919+cj*104729), A=[], B=[], step=.47, n=Math.ceil(CH/step), o=new THREE.Object3D();
+  for(let j=0;j<n;j++) for(let i=0;i<n;i++){ const x=ci*CH+(i+r())*step, z=cj*CH+(j+r())*step, q=r(), q2=r(), q3=r(); if(Math.abs(x)>HALF-3||Math.abs(z)>HALF-3) continue;
+    const e=envAt(x,z), s=suit(GROUND.grass.rule,e).s, p=smooth(-.55,.3,noise(x*.12,z*.12)); if(q>s*(.3+.7*p)*1.15) continue;
+    const g=lerp(.42,1.25,clamp(s*.6+p*.35))*lerp(.75,1.25,q2)*lerp(.75,1.15,e.moist); o.position.set(x,e.alt-.03,z); o.rotation.y=q3*6.28; o.scale.set(g*1.1,g,g*1.1); o.updateMatrix();
+    const m=e.moist, t=lerp(.8,1.12,q2), dry=1-smooth(.1,.55,m); A.push(...o.matrix.elements, t*lerp(.92,1.28,dry),t*lerp(1,1.03,dry),t*lerp(.95,.8,dry));
+    if(q2<.12){ const l=suit(GROUND.lily.rule,e).s*smooth(.1,.4,noise(x*.045+7,z*.045)); if(q3<l) B.push(...o.matrix.elements,1,1,1); } }
+  const c=[new Float32Array(A),new Float32Array(B)]; chunks.set(key,c); return c;
+}
+function updateGrass(ax,az) {
+  grass.count=lily.count=0; const a=Math.floor((ax-GR)/CH),b=Math.floor((ax+GR)/CH),c=Math.floor((az-GR)/CH),d=Math.floor((az+GR)/CH);
+  for(let j=c;j<=d;j++) for(let i=a;i<=b;i++){ if(Math.hypot((i+.5)*CH-ax,(j+.5)*CH-az)>GR+CH*.71) continue;
+    chunk(i,j).forEach((src,t)=>{ const m=t?lily:grass; for(let k=0;k<src.length&&m.count<m.instanceMatrix.count;k+=19){ if((src[k+12]-ax)**2+(src[k+14]-az)**2>GR*GR) continue; m.instanceMatrix.array.set(src.subarray(k,k+16),m.count*16); m.instanceColor.array.set(src.subarray(k+16,k+19),m.count*3); m.count++; } }); }
+  commit(grass); commit(lily); U.uAnchor.value.set(ax,az);
+}
+
+/* ================================================================
+   8. 地表と水面
+   ================================================================ */
+const terrainMat=patch(new THREE.MeshLambertMaterial({}),{
+  vsHead:'attribute vec4 aE,aC; varying vec4 vE,vC;\n', vs:'vE=aE; vC=aC;',
+  fsHead:`varying vec4 vE,vC; uniform int uMode;
+    vec3 ramp(vec3 a,vec3 b,vec3 c,float t){ return t<.5?mix(a,b,t*2.):mix(b,c,t*2.-1.); }`,
+  color:`{ float n1=fb(vW.xz*.32),n2=fb(vW.xz*1.9),n3=vn(vW.xz*9.),n4=vn(vW.xz*31.); float slope=vE.y*50.,mo=vE.z,ca=vC.x;
+    vec3 gr=mix(vec3(.205,.205,.075),vec3(.105,.165,.045),smoothstep(.1,.6,mo+(n1-.5)*.35))*(.72+.5*n2);
+    vec3 li=mix(vec3(.085,.055,.032),vec3(.20,.125,.065),n3*.6+n4*.4);                 // 落ち葉
+    vec3 ms=mix(vec3(.05,.085,.022),vec3(.10,.145,.035),n2);                              // 苔
+    vec3 rk=mix(vec3(.15,.145,.13),vec3(.29,.275,.245),n2*.6+n3*.4);
+    vec3 sa=mix(vec3(.19,.17,.135),vec3(.33,.30,.245),step(.45,n3)*.6+n4*.4);          // 川原の砂利
+    vec3 c=mix(gr,li,smoothstep(.28,.62,ca+(n1-.5)*.7));
+    c=mix(c,ms,smoothstep(.55,.8,mo+(n2-.5)*.7)*smoothstep(.2,.6,ca)*.8);
+    c=mix(c,rk,smoothstep(33.,43.,slope+(n2-.5)*22.));
+    c=mix(c,sa,smoothstep(.62,.12,vW.y+(n2-.5)*.9));
+    c*=mix(.42,1.,smoothstep(-.1,.28,vW.y+(n3-.5)*.1));                                   // 水際は濡れて暗い
+    c*=1.-.38*smoothstep(.2,.9,ca);
+    diffuseColor.rgb=c; }`,
+  normal:`{ float dd=length(vW-cameraPosition), k=.5*(1.-smoothstep(15.,70.,dd)); vec2 p=vW.xz*2.6; float e=.12, b=fb(p);
+    vec3 g=vec3(b-fb(p+vec2(e,0.)),0.,b-fb(p+vec2(0.,e)))/e; normal=normalize(normal+(viewMatrix*vec4(g*k,0.)).xyz); }`,
+  out:`if(uMode>0){ vec3 c; vec3 lit=gl_FragColor.rgb; float t=uMode==1?vE.x:uMode==2?vE.y:uMode==3?vE.z:uMode==4?vE.w:vC.x; t=clamp(t,0.,1.);
+      if(uMode==1) c=ramp(vec3(.05,.17,.12),vec3(.42,.38,.13),vec3(.85,.80,.70),t);
+      else if(uMode==2) c=ramp(vec3(.75,.72,.55),vec3(.70,.30,.08),vec3(.22,.03,.03),t);
+      else if(uMode==3) c=ramp(vec3(.62,.40,.16),vec3(.55,.60,.42),vec3(.02,.17,.36),t);
+      else if(uMode==4) c=ramp(vec3(.04,.06,.17),vec3(.45,.25,.24),vec3(.95,.72,.22),t);
+      else if(uMode==5) c=ramp(vec3(.80,.77,.60),vec3(.22,.40,.13),vec3(.01,.09,.04),t);
+      else c=vC.yzw;
+      float dl=max(dot(normalize(vNormal),(viewMatrix*vec4(uSun,0.)).xyz),0.); gl_FragColor.rgb=c*(.55+.65*dl); }` });
+const tGeo=new THREE.PlaneGeometry(SIZE,SIZE,G,G).rotateX(-Math.PI/2);
+tGeo.setAttribute('aE',new THREE.BufferAttribute(new Float32Array(N*N*4),4)); tGeo.setAttribute('aC',new THREE.BufferAttribute(new Float32Array(N*N*4),4));
+const terrain=new THREE.Mesh(tGeo,terrainMat); terrain.receiveShadow=terrain.castShadow=true; scene.add(terrain);
+
+const water=new THREE.Mesh(new THREE.PlaneGeometry(SIZE,SIZE).rotateX(-Math.PI/2),new THREE.ShaderMaterial({ transparent:true, depthWrite:false, uniforms:{...U,uD:{value:.006}},
+  vertexShader:'varying vec3 vW; void main(){ vW=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }',
+  fragmentShader:`varying vec3 vW; uniform vec3 uZenith,uSunCol; uniform sampler2D uHeight; uniform float uD;${GLSL_FOG}${GLSL_NOISE}
+    float wv(vec2 p){ return fb(p*vec2(.7,1.5)-vec2(uTime*.55,0.))+.45*vn(p*3.1-vec2(uTime*1.1,uTime*.2)); }
+    void main(){ float dep=-texture2D(uHeight,(vW.xz/${SIZE}.)*${(G/N).toFixed(6)}+.5).r; if(dep<-.05) discard;
+      vec3 v=normalize(cameraPosition-vW); float dd=length(cameraPosition-vW), e=.08, b=wv(vW.xz);
+      vec3 n=normalize(vec3((b-wv(vW.xz+vec2(e,0.)))/e,11.+dd*.14,(b-wv(vW.xz+vec2(0.,e)))/e));
+      float fr=.03+.97*pow(1.-max(dot(n,v),0.),5.); vec3 r=reflect(-v,n); r.y=abs(r.y);
+      vec3 sk=mix(hazeCol(r),uZenith,smoothstep(0.,.62,r.y))*mix(.5,1.,smoothstep(.05,.5,r.y));   // 岸の森が映り込む分だけ低い角度を暗くする
+      vec3 body=mix(vec3(.10,.13,.075),vec3(.018,.050,.045),smoothstep(0.,.75,dep));
+      vec3 c=mix(body,sk,fr)+uSunCol*pow(max(dot(r,uSun),0.),260.)*2.2;
+      float foam=smoothstep(.16,.0,dep+.10*(vn(vW.xz*3.-vec2(uTime*.7,0.))-.5))*smoothstep(.5,.8,vn(vW.xz*6.-vec2(uTime*.9,0.))); c=mix(c,uHaze*.9,foam*.5);
+      gl_FragColor=vec4(applyFog(c,vW,uD),max(smoothstep(-.02,.6,dep)*.94,fr)*smoothstep(-.05,.05,dep));
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` })); scene.add(water);
+
+const marker=new THREE.Mesh(new THREE.TorusGeometry(.8,.07,8,40).rotateX(Math.PI/2),new THREE.MeshBasicMaterial({ color:'#d8492a', fog:false, depthTest:false })); marker.renderOrder=9; marker.visible=false; scene.add(marker);
+
+/* ================================================================
+   9. 森の生成
+   ================================================================ */
+const $=id=>document.getElementById(id);
+let placed;
+function generate(s) {
+  seed=s; rand=rng(s); noise=makeNoise(s); chunks=new Map();
+  buildFields(); placed=placeAll();
+  const p=tGeo.attributes.position, E=tGeo.attributes.aE.array, C=tGeo.attributes.aC.array, hf=new Uint16Array(N*N), keys=Object.keys(TREES), pal=keys.map(k=>new THREE.Color(TREES[k].color)), none=new THREE.Color('#8d8878');
+  for(let k=0;k<N*N;k++){ p.setY(k,F.alt[k]); hf[k]=THREE.DataUtils.toHalfFloat(F.alt[k]);
+    const e={ alt:F.alt[k],slope:F.slope[k],moist:F.moist[k],sun:F.sun[k],canopy:F.canopy[k] }; let b=.06,c=none; keys.forEach((q,i)=>{ const v=suit(TREES[q].rule,e).s; if(v>b){ b=v; c=pal[i]; } });
+    E.set([e.alt/50,e.slope/50,e.moist,e.sun],k*4); C.set([e.canopy,c.r,c.g,c.b],k*4); }
+  p.needsUpdate=tGeo.attributes.aE.needsUpdate=tGeo.attributes.aC.needsUpdate=true; tGeo.computeVertexNormals(); tGeo.computeBoundingSphere();
+  U.uHeight.value?.dispose(); const t=new THREE.DataTexture(hf,N,N,THREE.RedFormat,THREE.HalfFloatType); t.magFilter=t.minFilter=THREE.LinearFilter; t.needsUpdate=true; U.uHeight.value=water.material.uniforms.uHeight.value=t;
+  for(const k in flora) flora[k].set(placed[k]);
+  $('legend').innerHTML='<div class="grid">'+[...Object.entries(TREES),...Object.entries(UNDER),['rock',{name:'岩',color:'#8b867b'}]].map(([k,v])=>`<div class="row"><i style="background:${v.color}"></i>${v.name}<b>${placed[k].length.toLocaleString()}</b></div>`).join('')+'</div><p class="note">草とキスゲは、カメラの周囲だけを同じ規則で随時生成します。</p>';
+  marker.visible=false; $('probe').hidden=true; lodKey=shadowKey='';
+}
+
+/* ================================================================
+   10. カメラ操作と更新
+   ================================================================ */
+const controls=new OrbitControls(camera,renderer.domElement);
+Object.assign(controls,{ enableDamping:true, dampingFactor:.06, screenSpacePanning:false, minDistance:4, maxDistance:125, maxPolarAngle:1.62, zoomSpeed:.8 });
+let lodKey='', shadowKey='';
+function resetView() {                   // 川の中に立ち、太陽のある東寄りの方角へ水面が長く見通せる構図を探す
+  const trees=Object.keys(TREES).flatMap(k=>placed[k]).filter(p=>p.y<8); let best=-1e9, bx=0,bz=0,ba=0;
+  for(let x=-90;x<=0;x+=5) for(let z=-75;z<=75;z+=2.5){ const h=ground(x,z); if(h>-.8) continue;
+    for(let a=-.7;a<=.9;a+=.2){ const c=Math.cos(a),s=Math.sin(a); let v=0; for(let q=4;q<90;q+=4) v+=ground(x+c*q,z+s*q)<0?1:-.4;
+      for(const p of trees){ const u=(p.x-x)*c+(p.z-z)*s; if(u>-3&&u<24&&Math.abs((p.z-z)*c-(p.x-x)*s)<3+u*.28) v-=3; }
+      if(v>best){ best=v; bx=x; bz=z; ba=a; } } }
+  camera.position.set(bx,2.7,bz); const tx=bx+Math.cos(ba)*30, tz=bz+Math.sin(ba)*30; controls.target.set(tx,Math.max(0,ground(tx,tz))+4,tz); controls.update();
+}
+const dir=V(0,0,0), sunQ=new THREE.Quaternion();
+function follow() {
+  // 注視点を地表の高さに沿わせ、カメラが地面に潜らないようにする
+  const t=controls.target, x=clamp(t.x,-105,105), z=clamp(t.z,-105,105); camera.position.x+=x-t.x; camera.position.z+=z-t.z; t.x=x; t.z=z;
+  const dy=(Math.max(0,ground(x,z))+4-t.y)*.08; t.y+=dy; camera.position.y+=dy;
+  controls.update();
+  const g=Math.max(0,ground(camera.position.x,camera.position.z))+1.4; if(camera.position.y<g){ camera.position.y=g; camera.lookAt(t); }
+
+  const c=camera.position, k=`${Math.round(c.x/5)},${Math.round(c.z/5)},${Math.round(t.x/5)},${Math.round(t.z/5)}`;
+  if(k!==lodKey){ lodKey=k; for(const q in flora) flora[q].update(c.x,c.z); dir.set(t.x-c.x,0,t.z-c.z); const l=dir.length(), m=l>1e-3?Math.min(Math.max(l*.6,30),70)/l:0; updateGrass(c.x+dir.x*m,c.z+dir.z*m); shadowKey=''; }
+  if(!shadowKey){ shadowKey='ok'; const f=clamp(l2(),0,60); dir.set(t.x-c.x,0,t.z-c.z).normalize(); const ax=c.x+dir.x*f,az=c.z+dir.z*f, tx=2*SH/4096*16;
+    // 影の範囲をテクセル単位に揃えて、移動時の影のちらつきを抑える
+    sunLight.target.position.set(Math.round(ax/tx)*tx,8,Math.round(az/tx)*tx); sunLight.position.copy(sunLight.target.position).addScaledVector(U.uSun.value,210); sunLight.target.updateMatrixWorld(); renderer.shadowMap.needsUpdate=true; }
+}
+const l2=()=>Math.max(55,camera.position.distanceTo(controls.target)*.9);
+
+/* 地点の調査：クリックした場所の環境値と、種ごとの適合度・制限要因を表示する */
+const ray=new THREE.Raycaster(), ptr=new THREE.Vector2(); let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup',e=>{ if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5) return; ptr.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2); ray.setFromCamera(ptr,camera);
+  const o=ray.ray.origin,d=ray.ray.direction; for(let t=.5,s=.25;t<320;t+=s,s*=1.012){ const x=o.x+d.x*t,z=o.z+d.z*t; if(Math.abs(x)>HALF||Math.abs(z)>HALF) return; if(o.y+d.y*t<ground(x,z)) return probe(x,z); } });
+function probe(x,z) {
+  const e=envAt(x,z); marker.position.set(x,Math.max(0,e.alt)+.15,z); marker.visible=true;
+  const v=[['標高',e.alt.toFixed(1)+' m'],['傾斜',e.slope.toFixed(0)+'°'],['水分',e.moist.toFixed(2)],['日照',e.sun.toFixed(2)],['林冠の覆い',e.canopy.toFixed(2)]];
+  const r=Object.values(ALL).map(a=>({a,...suit(a.rule,e)})).sort((p,q)=>q.s-p.s);
+  $('probe').innerHTML='<button class="close" aria-label="調査結果を閉じる">×</button><h2>この地点の環境と適合度</h2><div class="env">'+v.map(([k,t])=>`<div><span>${k}</span>${t}</div>`).join('')+'</div>'+r.map(q=>`<div class="score"><span>${q.a.name}</span><u><i style="width:${q.s*100}%;background:${q.a.color}"></i></u><em>${q.s>=1?'最適':FACTOR[q.limit]+'が制限'}</em></div>`).join('');
+  $('probe').hidden=false; $('probe').querySelector('.close').onclick=()=>{ $('probe').hidden=true; marker.visible=false; };
+}
+
+const showHour=()=>{ const h=+$('hour').value; $('oHour').textContent=`${Math.floor(h)}:${String(Math.round(h%1*60)).padStart(2,'0')}`; setHour(h); };
+const showFog=()=>{ const v=+$('fog').value; $('oFog').textContent=v+'%'; scene.fog.density=water.material.uniforms.uD.value=(.0012+v/100*.0145)*(U.uMode.value?.2:1); };
+$('hour').oninput=showHour; $('fog').oninput=showFog;
+$('veg').onchange=()=>{ plants.visible=$('veg').checked; renderer.shadowMap.needsUpdate=true; };
+$('mode').onchange=()=>{ const m=+$('mode').value; U.uMode.value=m; showFog(); $('veg').checked=m===0; $('veg').onchange(); };
+$('regen').onclick=()=>{ $('msg').textContent='森を生成しています…'; $('msg').hidden=false; setTimeout(()=>{ generate(Math.random()*1e6|0); resetView(); $('msg').hidden=true; },40); };
+addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+if (innerWidth<640) $('panel').open=false;
+
+let last=performance.now(), slow=0;
+function frame(now) {
+  const dt=Math.min(.1,(now-last)/1000); last=now; U.uTime.value+=dt; follow(); sky.position.copy(camera.position); renderer.render(scene,camera);
+  if (dt>.036) { if(++slow>50&&ratio>.8){ ratio=Math.max(.8,ratio*.8); renderer.setPixelRatio(ratio); slow=0; } } else slow=Math.max(0,slow-1);   // 描画が重い環境では解像度を下げる
+}
+setTimeout(()=>{ showHour(); showFog(); generate(42); resetView(); $('msg').hidden=true; renderer.setAnimationLoop(frame); window.forest={ THREE,scene,camera,controls,renderer,generate,envAt,placed:()=>placed, loop:()=>renderer.setAnimationLoop(frame) }; },30);
 </script>
 </body>
 </html>
