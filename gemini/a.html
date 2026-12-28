@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D プロシージャル・フォレスト</title>
+    <!-- Tailwind CSS CDN (UIスタイリング用) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: #9ec5db;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            outline: none;
+        }
+        /* ガラスモーフィズムUIのカスタムトランジション */
+        .mood-btn {
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .mood-btn.active {
+            background-color: rgba(255, 255, 255, 0.92);
+            color: #1e293b;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+        }
+    </style>
+
+    <!-- Import Map: Three.js と OrbitControls のCDN指定 -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+    <!-- 3Dキャンバスコンテナ -->
+    <div id="canvas-container" class="w-full h-full"></div>
+
+    <!-- 左上: タイトルと最小限の操作案内 -->
+    <div class="fixed top-4 left-4 pointer-events-none z-10 flex flex-col gap-2 max-w-[260px]">
+        <div class="bg-slate-900/35 backdrop-blur-md border border-white/20 rounded-xl px-4 py-3 text-white shadow-lg">
+            <h1 class="text-sm font-semibold tracking-wide flex items-center gap-2">
+                <svg class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3L4 14h5l-3 7h12l-3-7h5L12 3z"/>
+                </svg>
+                Procedural Forest
+            </h1>
+            <p class="text-[11px] text-white/80 mt-1.5 leading-relaxed">
+                ドラッグで回転 / ホイールでズーム<br>
+                右ドラッグで平行移動
+            </p>
+        </div>
+    </div>
+
+    <!-- 右下: 時間帯切り替えボタン -->
+    <div class="fixed bottom-4 right-4 z-10 flex items-center gap-1 bg-slate-900/35 backdrop-blur-md border border-white/20 p-1.5 rounded-2xl shadow-lg">
+        <button data-mood="day" class="mood-btn active px-3.5 py-2 rounded-xl text-xs font-medium text-white hover:bg-white/20 flex items-center gap-1.5 cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="4"/>
+                <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>
+            </svg>
+            昼
+        </button>
+        <button data-mood="evening" class="mood-btn px-3.5 py-2 rounded-xl text-xs font-medium text-white hover:bg-white/20 flex items-center gap-1.5 cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+            </svg>
+            夕方
+        </button>
+        <button data-mood="misty" class="mood-btn px-3.5 py-2 rounded-xl text-xs font-medium text-white hover:bg-white/20 flex items-center gap-1.5 cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 15h18M5 19h14M4 11h16M7 7h10"/>
+            </svg>
+            霧の朝
+        </button>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // ============================================================
+        // 1. シーン定数・設定
+        // ============================================================
+        const TERRAIN_SIZE = 120;      // 地形の1辺の長さ
+        const TERRAIN_SEGMENTS = 128;  // 地形の分割数
+
+        // 時間帯（ムード）ごとのライティング・フォグ・背景色設定
+        const MOODS = {
+            day: {
+                bg: 0x9ec5db,
+                fogColor: 0x9ec5db,
+                fogDensity: 0.0115,
+                sunColor: 0xfff4d6,
+                sunIntensity: 2.3,
+                sunPos: [45, 58, 35],
+                hemiSky: 0xbfdcff,
+                hemiGround: 0x3b4d2e,
+                hemiIntensity: 0.85,
+                ambientColor: 0xdceeff,
+                ambientIntensity: 0.35
+            },
+            evening: {
+                bg: 0xda8b6b,
+                fogColor: 0xd4836a,
+                fogDensity: 0.014,
+                sunColor: 0xffa05c,
+                sunIntensity: 2.6,
+                sunPos: [-65, 22, -28],
+                hemiSky: 0xffa882,
+                hemiGround: 0x332422,
+                hemiIntensity: 0.65,
+                ambientColor: 0x6b4b54,
+                ambientIntensity: 0.4
+            },
+            misty: {
+                bg: 0xc8d7d6,
+                fogColor: 0xc8d7d6,
+                fogDensity: 0.025,
+                sunColor: 0xeaf4f5,
+                sunIntensity: 1.15,
+                sunPos: [20, 42, -45],
+                hemiSky: 0xdce8e8,
+                hemiGround: 0x4b5c4f,
+                hemiIntensity: 1.0,
+                ambientColor: 0xcbd8d8,
+                ambientIntensity: 0.55
+            }
+        };
+
+        // 再現性のある擬似乱数生成器 (Mulberry32)
+        function createSeededRandom(seed) {
+            let a = seed >>> 0;
+            return function() {
+                let t = (a += 0x6D2B79F5);
+                t = Math.imul(t ^ (t >>> 15), t | 1);
+                t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        }
+        const rand = createSeededRandom(20261229);
+
+        // ============================================================
+        // 2. 地形の高さ関数（丘と谷の生成）
+        // ============================================================
+        /**
+         * ワールド座標 (x, z) から地形の高さ y を計算して返す
+         * 複数のサイン・コサイン波を組み合わせて自然な丘陵と谷を表現
+         */
+        function getTerrainHeight(x, z) {
+            let y = 0;
+            // 大きなうねり（丘と谷）
+            y += Math.sin(x * 0.055) * Math.cos(z * 0.055) * 5.2;
+            y += Math.sin((x + z) * 0.038 + 0.8) * 3.1;
+            // 中規模の起伏
+            y += Math.sin(x * 0.13 + 1.4) * Math.sin(z * 0.11 - 0.5) * 1.4;
+            // 細かな凹凸
+            y += Math.cos(x * 0.27 - z * 0.23) * 0.42;
+
+            // 中央付近にわずかな開けた谷間（見通しの良い空間）を作る
+            const distFromCenter = Math.sqrt(x * x + z * z);
+            const centerClear = Math.exp(-(distFromCenter * distFromCenter) / (18 * 18));
+            y -= centerClear * 1.8;
+
+            // 外周にかけてなだらかに高くし、視界の端が自然に隠れるようにする
+            const edgeFactor = Math.max(0, (distFromCenter - 32) / 30);
+            y += edgeFactor * edgeFactor * 4.5;
+
+            return y;
+        }
+
+        // 数値微分で地形の法線ベクトルを取得（傾斜判定や接地に使用）
+        function getTerrainNormal(x, z) {
+            const eps = 0.25;
+            const hL = getTerrainHeight(x - eps, z);
+            const hR = getTerrainHeight(x + eps, z);
+            const hD = getTerrainHeight(x, z - eps);
+            const hU = getTerrainHeight(x, z + eps);
+            return new THREE.Vector3(hL - hR, 2 * eps, hD - hU).normalize();
+        }
+
+        // ============================================================
+        // 3. 基本セットアップ（シーン・カメラ・レンダラー）
+        // ============================================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(MOODS.day.bg);
+        scene.fog = new THREE.FogExp2(MOODS.day.fogColor, MOODS.day.fogDensity);
+
+        const camera = new THREE.PerspectiveCamera(
+            52,
+            window.innerWidth / window.innerHeight,
+            0.2,
+            260
+        );
+        camera.position.set(22, 16, 30);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+        container.appendChild(renderer.domElement);
+
+        // OrbitControls設定
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.minDistance = 8;
+        controls.maxDistance = 68;
+        controls.maxPolarAngle = Math.PI * 0.46; // 地面の下に潜り込まないように制限
+        controls.target.set(0, 1.5, 0);
+        controls.update();
+
+        // ============================================================
+        // 4. ライティング設定
+        // ============================================================
+        const sunLight = new THREE.DirectionalLight(MOODS.day.sunColor, MOODS.day.sunIntensity);
+        sunLight.position.set(...MOODS.day.sunPos);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        // シーン全体をカバーするシャドウカメラ範囲
+        const shadowExtent = 58;
+        sunLight.shadow.camera.left = -shadowExtent;
+        sunLight.shadow.camera.right = shadowExtent;
+        sunLight.shadow.camera.top = shadowExtent;
+        sunLight.shadow.camera.bottom = -shadowExtent;
+        sunLight.shadow.camera.near = 5;
+        sunLight.shadow.camera.far = 160;
+        sunLight.shadow.bias = -0.0005;
+        sunLight.shadow.normalBias = 0.03;
+        scene.add(sunLight);
+
+        const hemiLight = new THREE.HemisphereLight(
+            MOODS.day.hemiSky,
+            MOODS.day.hemiGround,
+            MOODS.day.hemiIntensity
+        );
+        scene.add(hemiLight);
+
+        const ambientLight = new THREE.AmbientLight(
+            MOODS.day.ambientColor,
+            MOODS.day.ambientIntensity
+        );
+        scene.add(ambientLight);
+
+        // ============================================================
+        // 5. 起伏のある地形の生成（頂点カラーで草地・土・岩肌を表現）
+        // ============================================================
+        function createTerrain() {
+            const geometry = new THREE.PlaneGeometry(
+                TERRAIN_SIZE,
+                TERRAIN_SIZE,
+                TERRAIN_SEGMENTS,
+                TERRAIN_SEGMENTS
+            );
+            geometry.rotateX(-Math.PI / 2);
+
+            const posAttr = geometry.attributes.position;
+            const vertexCount = posAttr.count;
+
+            // まず高さを設定
+            for (let i = 0; i < vertexCount; i++) {
+                const x = posAttr.getX(i);
+                const z = posAttr.getZ(i);
+                const y = getTerrainHeight(x, z);
+                posAttr.setY(i, y);
+            }
+            geometry.computeVertexNormals();
+
+            // 高さと傾斜に応じて頂点カラーを割り当て
+            const normalAttr = geometry.attributes.normal;
+            const colors = new Float32Array(vertexCount * 3);
+
+            const grassLow = new THREE.Color(0x4c7c38);   // 谷の濃い草
+            const grassMid = new THREE.Color(0x649442);   // 明るい草地
+            const dirtColor = new THREE.Color(0x7c6346);  // 土
+            const rockColor = new THREE.Color(0x6f7370);  // 岩肌
+            const tempColor = new THREE.Color();
+
+            for (let i = 0; i < vertexCount; i++) {
+                const x = posAttr.getX(i);
+                const y = posAttr.getY(i);
+                const z = posAttr.getZ(i);
+                const ny = normalAttr.getY(i); // 1に近いほど平坦、小さいほど急斜面
+
+                // ベースは高さで草の色を補間
+                const hFactor = THREE.MathUtils.clamp((y + 4) / 14, 0, 1);
+                tempColor.copy(grassLow).lerp(grassMid, hFactor);
+
+                // 微細なノイズで地面にムラを追加
+                const patch = (Math.sin(x * 0.25) * Math.cos(z * 0.29) + 1) * 0.5;
+                tempColor.lerp(dirtColor, patch * 0.14);
+
+                // 急斜面ほど土と岩肌が露出
+                const slope = 1.0 - ny;
+                if (slope > 0.12) {
+                    const dirtBlend = THREE.MathUtils.clamp((slope - 0.12) / 0.18, 0, 1);
+                    tempColor.lerp(dirtColor, dirtBlend * 0.65);
+                }
+                if (slope > 0.22) {
+                    const rockBlend = THREE.MathUtils.clamp((slope - 0.22) / 0.2, 0, 1);
+                    tempColor.lerp(rockColor, rockBlend * 0.85);
+                }
+                // 高所にも岩肌を混ぜる
+                if (y > 6.5) {
+                    const highBlend = THREE.MathUtils.clamp((y - 6.5) / 6.0, 0, 1);
+                    tempColor.lerp(rockColor, highBlend * 0.5);
+                }
+
+                colors[i * 3] = tempColor.r;
+                colors[i * 3 + 1] = tempColor.g;
+                colors[i * 3 + 2] = tempColor.b;
+            }
+
+            geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+            const material = new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.96,
+                metalness: 0.02
+            });
+
+            const terrainMesh = new THREE.Mesh(geometry, material);
+            terrainMesh.receiveShadow = true;
+            terrainMesh.castShadow = false;
+            return terrainMesh;
+        }
+
+        const terrain = createTerrain();
+        scene.add(terrain);
+
+        // ============================================================
+        // 6. 共有マテリアルと自然物ジェネレーター
+        // ============================================================
+        const trunkMat = new THREE.MeshStandardMaterial({
+            color: 0x5a4230,
+            roughness: 0.95,
+            metalness: 0.0
+        });
+        const darkTrunkMat = new THREE.MeshStandardMaterial({
+            color: 0x463529,
+            roughness: 0.96,
+            metalness: 0.0
+        });
+
+        const coniferColors = [0x2a5436, 0x31603c, 0x22472d, 0x3a6940];
+        const broadleafColors = [0x4c8236, 0x5e943a, 0x3f7031, 0x739c3b, 0x8a9c36];
+        const bushColors = [0x3c6b2d, 0x4e7d34, 0x335c28];
+        const rockColors = [0x6e7370, 0x7c807c, 0x5e6361];
+
+        /**
+         * 針葉樹（円錐を重ねたデザイン）を作成
+         */
+        function createConiferTree(scale, colorHex) {
+            const group = new THREE.Group();
+            const mat = new THREE.MeshStandardMaterial({
+                color: colorHex,
+                roughness: 0.88,
+                flatShading: true
+            });
+
+            // 幹
+            const trunkH = 2.6 + rand() * 0.6;
+            const trunkGeo = new THREE.CylinderGeometry(0.18, 0.34, trunkH, 7);
+            const trunk = new THREE.Mesh(trunkGeo, darkTrunkMat);
+            trunk.position.y = trunkH / 2 - 0.15;
+            trunk.castShadow = true;
+            trunk.receiveShadow = true;
+            group.add(trunk);
+
+            // 3〜4段の円錐を重ねる
+            const tiers = 3 + (rand() > 0.45 ? 1 : 0);
+            let currentY = trunkH * 0.55;
+            for (let i = 0; i < tiers; i++) {
+                const t = i / tiers;
+                const radius = (2.1 - t * 1.15) * (0.9 + rand() * 0.2);
+                const height = (2.6 - t * 0.6) * (0.9 + rand() * 0.2);
+                const coneGeo = new THREE.ConeGeometry(radius, height, 7 + Math.floor(rand() * 2));
+                const cone = new THREE.Mesh(coneGeo, mat);
+                cone.position.y = currentY + height * 0.45;
+                cone.rotation.y = rand() * Math.PI * 2;
+                cone.castShadow = true;
+                cone.receiveShadow = true;
+                group.add(cone);
+                currentY += height * 0.52;
+            }
+
+            group.scale.setScalar(scale);
+            return group;
+        }
+
+        /**
+         * 広葉樹（正二十面体や球体を組み合わせた樹冠）を作成
+         */
+        function createBroadleafTree(scale, colorHex) {
+            const group = new THREE.Group();
+            const leafMat = new THREE.MeshStandardMaterial({
+                color: colorHex,
+                roughness: 0.86,
+                flatShading: true
+            });
+
+            // 幹
+            const trunkH = 2.4 + rand() * 1.0;
+            const trunkGeo = new THREE.CylinderGeometry(0.16, 0.36, trunkH, 7);
+            const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+            trunk.position.y = trunkH / 2 - 0.2;
+            trunk.rotation.z = (rand() - 0.5) * 0.08;
+            trunk.castShadow = true;
+            trunk.receiveShadow = true;
+            group.add(trunk);
+
+            // 樹冠を複数の正二十面体クラスターで構成
+            const puffs = 3 + Math.floor(rand() * 3);
+            for (let i = 0; i < puffs; i++) {
+                const r = 1.05 + rand() * 0.75;
+                const geo = i % 2 === 0
+                    ? new THREE.IcosahedronGeometry(r, 1)
+                    : new THREE.DodecahedronGeometry(r, 0);
+                const puff = new THREE.Mesh(geo, leafMat);
+                const angle = (i / puffs) * Math.PI * 2 + rand() * 0.5;
+                const offsetR = i === 0 ? 0 : 0.65 + rand() * 0.55;
+                puff.position.set(
+                    Math.cos(angle) * offsetR,
+                    trunkH + 0.4 + (i === 0 ? 0.8 : rand() * 0.7),
+                    Math.sin(angle) * offsetR
+                );
+                puff.scale.set(
+                    0.9 + rand() * 0.3,
+                    0.75 + rand() * 0.35,
+                    0.9 + rand() * 0.3
+                );
+                puff.rotation.set(rand() * 2, rand() * 2, rand() * 2);
+                puff.castShadow = true;
+                puff.receiveShadow = true;
+                group.add(puff);
+            }
+
+            group.scale.setScalar(scale);
+            return group;
+        }
+
+        /**
+         * 低木を作成
+         */
+        function createBush(scale, colorHex) {
+            const group = new THREE.Group();
+            const mat = new THREE.MeshStandardMaterial({
+                color: colorHex,
+                roughness: 0.9,
+                flatShading: true
+            });
+
+            const count = 2 + Math.floor(rand() * 3);
+            for (let i = 0; i < count; i++) {
+                const r = 0.48 + rand() * 0.38;
+                const geo = new THREE.IcosahedronGeometry(r, 1);
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.set(
+                    (rand() - 0.5) * 0.9,
+                    r * 0.55,
+                    (rand() - 0.5) * 0.9
+                );
+                mesh.scale.set(1 + rand() * 0.3, 0.7 + rand() * 0.3, 1 + rand() * 0.3);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                group.add(mesh);
+            }
+            group.scale.setScalar(scale);
+            return group;
+        }
+
+        /**
+         * 頂点をランダムに歪ませた岩を作成
+         */
+        function createRock(scale, colorHex) {
+            const geo = new THREE.DodecahedronGeometry(0.95, 1);
+            const pos = geo.attributes.position;
+            const v = new THREE.Vector3();
+
+            // 各頂点をわずかに歪ませて自然な岩肌にする
+            for (let i = 0; i < pos.count; i++) {
+                v.fromBufferAttribute(pos, i);
+                const noise = 0.78 + Math.sin(v.x * 3.1 + scale) * 0.14 + Math.cos(v.z * 2.7) * 0.12;
+                v.multiplyScalar(noise);
+                pos.setXYZ(i, v.x, v.y * 0.68, v.z); // 少し平たくする
+            }
+            geo.computeVertexNormals();
+
+            const mat = new THREE.MeshStandardMaterial({
+                color: colorHex,
+                roughness: 0.92,
+                metalness: 0.05,
+                flatShading: true
+            });
+
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.scale.setScalar(scale);
+            mesh.rotation.set(rand() * 0.3, rand() * Math.PI * 2, rand() * 0.3);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            return mesh;
+        }
+
+        // ============================================================
+        // 7. 自然物の配置（地形の高さ関数を使って接地）
+        // ============================================================
+        const forestGroup = new THREE.Group();
+        scene.add(forestGroup);
+
+        // 配置済みオブジェクトの座標（重なり防止用）
+        const placedPositions = [];
+        function isFarEnough(x, z, minDist) {
+            for (let i = 0; i < placedPositions.length; i++) {
+                const p = placedPositions[i];
+                const dx = x - p.x;
+                const dz = z - p.z;
+                if (dx * dx + dz * dz < (minDist + p.r) * (minDist + p.r)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // --- 木の配置（針葉樹と広葉樹を混ぜて配置） ---
+        const TREE_COUNT = 115;
+        let attempts = 0;
+        let treesPlaced = 0;
+        while (treesPlaced < TREE_COUNT && attempts < 1200) {
+            attempts++;
+            const angle = rand() * Math.PI * 2;
+            const radius = 5.5 + Math.pow(rand(), 0.72) * (TERRAIN_SIZE * 0.44);
+            const x = Math.cos(angle) * radius;
+            const z = Math.sin(angle) * radius;
+
+            const normal = getTerrainNormal(x, z);
+            if (normal.y < 0.78) continue; // 急すぎる斜面には木を生やさない
+            if (!isFarEnough(x, z, 2.8)) continue;
+
+            const y = getTerrainHeight(x, z);
+            const scale = 0.78 + rand() * 0.65;
+            const isConifer = rand() > 0.42;
+            const tree = isConifer
+                ? createConiferTree(scale, coniferColors[Math.floor(rand() * coniferColors.length)])
+                : createBroadleafTree(scale, broadleafColors[Math.floor(rand() * broadleafColors.length)]);
+
+            tree.position.set(x, y - 0.15, z);
+            tree.rotation.y = rand() * Math.PI * 2;
+            forestGroup.add(tree);
+
+            placedPositions.push({ x, z, r: 1.5 * scale });
+            treesPlaced++;
+        }
+
+        // --- 低木の配置 ---
+        const BUSH_COUNT = 75;
+        for (let i = 0; i < BUSH_COUNT; i++) {
+            const x = (rand() - 0.5) * (TERRAIN_SIZE * 0.82);
+            const z = (rand() - 0.5) * (TERRAIN_SIZE * 0.82);
+            const normal = getTerrainNormal(x, z);
+            if (normal.y < 0.72) continue;
+
+            const y = getTerrainHeight(x, z);
+            const scale = 0.65 + rand() * 0.9;
+            const bush = createBush(scale, bushColors[Math.floor(rand() * bushColors.length)]);
+            bush.position.set(x, y - 0.08, z);
+            bush.rotation.y = rand() * Math.PI * 2;
+            forestGroup.add(bush);
+        }
+
+        // --- 岩の配置 ---
+        const ROCK_COUNT = 42;
+        for (let i = 0; i < ROCK_COUNT; i++) {
+            const x = (rand() - 0.5) * (TERRAIN_SIZE * 0.82);
+            const z = (rand() - 0.5) * (TERRAIN_SIZE * 0.82);
+            const y = getTerrainHeight(x, z);
+            const scale = 0.55 + rand() * 1.45;
+            const rock = createRock(scale, rockColors[Math.floor(rand() * rockColors.length)]);
+            rock.position.set(x, y + scale * 0.12, z);
+            forestGroup.add(rock);
+        }
+
+        // ============================================================
+        // 8. InstancedMesh による大量の草（風で揺れるアニメーション付き）
+        // ============================================================
+        const GRASS_COUNT = 4200;
+        // 細長い三角形ベースの草のブレード
+        const grassGeo = new THREE.ConeGeometry(0.08, 0.78, 3);
+        grassGeo.translate(0, 0.39, 0); // 根元を原点 (0, 0, 0) に合わせる
+
+        const grassUniforms = { uTime: { value: 0 } };
+        const grassMat = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            roughness: 0.85,
+            metalness: 0.0,
+            side: THREE.DoubleSide
+        });
+
+        // 頂点シェーダーを拡張して風による揺れを追加
+        grassMat.onBeforeCompile = (shader) => {
+            shader.uniforms.uTime = grassUniforms.uTime;
+            shader.vertexShader = shader.vertexShader.replace(
+                '#include <common>',
+                `#include <common>
+                uniform float uTime;`
+            );
+            shader.vertexShader = shader.vertexShader.replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
+                // 草の先端ほど風で大きく揺れるようにする
+                float swayHeight = clamp(position.y / 0.78, 0.0, 1.0);
+                vec4 worldPosForWind = instanceMatrix * vec4(transformed, 1.0);
+                float windWave = sin(uTime * 1.9 + worldPosForWind.x * 0.35 + worldPosForWind.z * 0.25)
+                               + cos(uTime * 1.3 + worldPosForWind.z * 0.4) * 0.45;
+                transformed.x += windWave * 0.14 * swayHeight * swayHeight;
+                transformed.z += windWave * 0.06 * swayHeight * swayHeight;`
+            );
+        };
+
+        const grassInstanced = new THREE.InstancedMesh(grassGeo, grassMat, GRASS_COUNT);
+        grassInstanced.receiveShadow = true;
+
+        const dummy = new THREE.Object3D();
+        const grassColorPalette = [
+            new THREE.Color(0x528238),
+            new THREE.Color(0x63943e),
+            new THREE.Color(0x477332),
+            new THREE.Color(0x76a346)
+        ];
+
+        let placedGrass = 0;
+        for (let i = 0; i < GRASS_COUNT * 2 && placedGrass < GRASS_COUNT; i++) {
+            const x = (rand() - 0.5) * (TERRAIN_SIZE * 0.86);
+            const z = (rand() - 0.5) * (TERRAIN_SIZE * 0.86);
+            const normal = getTerrainNormal(x, z);
+            if (normal.y < 0.80) continue; // 岩肌（急斜面）には草を生やさない
+
+            const y = getTerrainHeight(x, z);
+            dummy.position.set(x, y - 0.05, z);
+            dummy.rotation.set(
+                (rand() - 0.5) * 0.18,
+                rand() * Math.PI * 2,
+                (rand() - 0.5) * 0.18
+            );
+            const s = 0.65 + rand() * 0.9;
+            dummy.scale.set(s, 0.7 + rand() * 1.15, s);
+            dummy.updateMatrix();
+
+            grassInstanced.setMatrixAt(placedGrass, dummy.matrix);
+            grassInstanced.setColorAt(
+                placedGrass,
+                grassColorPalette[Math.floor(rand() * grassColorPalette.length)]
+            );
+            placedGrass++;
+        }
+        grassInstanced.count = placedGrass;
+        grassInstanced.instanceMatrix.needsUpdate = true;
+        if (grassInstanced.instanceColor) grassInstanced.instanceColor.needsUpdate = true;
+        scene.add(grassInstanced);
+
+        // ============================================================
+        // 9. 時間帯（昼・夕方・霧の朝）切り替えUIロジック
+        // ============================================================
+        function applyMood(moodKey) {
+            const m = MOODS[moodKey];
+            if (!m) return;
+
+            scene.background.setHex(m.bg);
+            scene.fog.color.setHex(m.fogColor);
+            scene.fog.density = m.fogDensity;
+
+            sunLight.color.setHex(m.sunColor);
+            sunLight.intensity = m.sunIntensity;
+            sunLight.position.set(...m.sunPos);
+
+            hemiLight.color.setHex(m.hemiSky);
+            hemiLight.groundColor.setHex(m.hemiGround);
+            hemiLight.intensity = m.hemiIntensity;
+
+            ambientLight.color.setHex(m.ambientColor);
+            ambientLight.intensity = m.ambientIntensity;
+        }
+
+        const moodButtons = document.querySelectorAll('.mood-btn');
+        moodButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                moodButtons.forEach((b) => b.classList.remove('active'));
+                btn.classList.add('active');
+                applyMood(btn.dataset.mood);
+            });
+        });
+
+        // ============================================================
+        // 10. リサイズ対応とアニメーションループ
+        // ============================================================
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        });
+
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const elapsed = clock.getElapsedTime();
+
+            // 草の揺れアニメーションを更新
+            grassUniforms.uTime.value = elapsed;
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function() {
+            animate();
+        };
+    </script>
+</body>
+</html>

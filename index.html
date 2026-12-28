@@ -26,6 +26,7 @@
   .view button:hover span { background: rgba(16, 24, 16, .92); }
   .view button:focus-visible { outline: 3px solid #6fa84f; outline-offset: -3px; }
   .empty { display: grid; place-items: center; color: var(--sub); }
+  .note { margin: 14px 0 0; font-size: 14px; color: var(--sub); }
   .open { display: inline-block; margin-top: 6px; font-size: 14px; color: inherit; }
   @media (max-width: 640px) { .pair { grid-template-columns: 1fr; } }
 </style>
@@ -58,17 +59,18 @@
 - 外部テクスチャや外部アセットは使わず、コードのみで生成する</pre>
   </div>
 </div>
+<p class="note">AIごとの料金プラン、モデル、考える量の設定は揃えていません。どれも作り直しなしの1回目の結果です。同じプロンプトでも、作り直すと結果は変わります。</p>
 
-<h2>Claude<small>Opus 5.6（中）</small></h2>
+<h2>Claude<small>Opus 5.6（中）・Max 5xプラン</small></h2>
 <div class="pair">
   <div><h3>A</h3><div class="view" data-src="claude/a"></div></div>
   <div><h3>B</h3><div class="view" data-src="claude/b"></div></div>
 </div>
 
-<h2>Gemini</h2>
+<h2>Gemini<small>Helium・Google AI Plusプラン</small></h2>
 <div class="pair">
-  <div><h3>A</h3><div class="view empty">準備中</div></div>
-  <div><h3>B</h3><div class="view empty">準備中</div></div>
+  <div><h3>A</h3><div class="view" data-src="gemini/a"></div></div>
+  <div><h3>B</h3><div class="view" data-src="gemini/b"></div></div>
 </div>
 
 <h2>Grok</h2>

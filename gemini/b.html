@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ecotope 3D Forest — 生態系ベースの3D森林シーン</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      background-color: #cfe0ec;
+      user-select: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+    }
+    @media (prefers-color-scheme: dark) {
+      .glass-panel {
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: #f1f5f9;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      }
+      .sub-text { color: #cbd5e1; }
+      .stat-box { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.1); }
+    }
+    @media (prefers-color-scheme: light) {
+      .glass-panel { color: #0f172a; }
+      .sub-text { color: #475569; }
+      .stat-box { background: rgba(15, 23, 42, 0.04); border-color: rgba(15, 23, 42, 0.08); }
+    }
+  </style>
+
+  <!-- Three.js と OrbitControls の ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D レンダリング用コンテナ -->
+  <div id="canvas-container" class="w-full h-full"></div>
+
+  <!-- 左上: タイトル・エコトープ規則の解説・統計・コントロール -->
+  <div class="fixed top-4 left-4 z-10 max-w-[300px] sm:max-w-[320px] rounded-2xl p-4 glass-panel transition-all duration-300">
+    <div class="flex items-start justify-between gap-2 mb-2">
+      <div>
+        <h1 class="text-base sm:text-lg font-bold tracking-tight leading-snug">
+          Ecotope 3D Forest
+        </h1>
+        <p class="text-[11px] sub-text mt-0.5">
+          標高・傾斜・湿度に基づく植生分布シミュレーション
+        </p>
+      </div>
+      <span id="seed-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 whitespace-nowrap">
+        Seed: 100
+      </span>
+    </div>
+
+    <!-- エコトープ規則の凡例 -->
+    <div class="space-y-1.5 text-[11px] my-3 pt-2.5 border-t border-slate-500/20">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:#2d7a78;"></span>
+        <span><strong>谷・湿地帯</strong>：高湿度・低標高 → 広葉樹・密な草・シダ</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:#4b8b3b;"></span>
+        <span><strong>中腹・緩斜面</strong>：混交林 → 広葉樹＆針葉樹・低木</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:#9d9c4b;"></span>
+        <span><strong>尾根・乾燥帯</strong>：高標高・乾燥 → 針葉樹主体・疎らな草</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:#7d6b5d;"></span>
+        <span><strong>急斜面</strong>：傾斜大 → 樹木少・露出した岩・巨礫</span>
+      </div>
+    </div>
+
+    <!-- 配置数のリアルタイム表示 -->
+    <div class="grid grid-cols-4 gap-1.5 mb-3 text-center">
+      <div class="stat-box rounded-xl py-1.5 px-1 border">
+        <div id="count-trees" class="text-xs sm:text-sm font-bold tabular-nums">0</div>
+        <div class="text-[10px] sub-text">樹木</div>
+      </div>
+      <div class="stat-box rounded-xl py-1.5 px-1 border">
+        <div id="count-shrubs" class="text-xs sm:text-sm font-bold tabular-nums">0</div>
+        <div class="text-[10px] sub-text">低木</div>
+      </div>
+      <div class="stat-box rounded-xl py-1.5 px-1 border">
+        <div id="count-grass" class="text-xs sm:text-sm font-bold tabular-nums">0</div>
+        <div class="text-[10px] sub-text">草叢</div>
+      </div>
+      <div class="stat-box rounded-xl py-1.5 px-1 border">
+        <div id="count-rocks" class="text-xs sm:text-sm font-bold tabular-nums">0</div>
+        <div class="text-[10px] sub-text">岩石</div>
+      </div>
+    </div>
+
+    <!-- 操作ボタン -->
+    <div class="flex flex-col gap-2">
+      <button id="btn-regenerate" class="w-full py-2 px-3 rounded-xl text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] transition shadow-sm cursor-pointer">
+        新しい地形・森を生成
+      </button>
+      <button id="btn-toggle-map" class="w-full py-2 px-3 rounded-xl text-xs font-semibold border border-slate-500/25 hover:bg-slate-500/10 active:scale-[0.98] transition cursor-pointer flex items-center justify-center gap-1.5">
+        <span id="toggle-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        <span id="toggle-label">エコトープマップ表示: OFF</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 右下: 操作ヒント -->
+  <div class="fixed bottom-4 right-4 z-10 rounded-xl px-3 py-1.5 glass-panel text-[11px] sub-text hidden sm:block">
+    左ドラッグ：回転　/　右ドラッグ：平行移動　/　ホイール：ズーム
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. 決定論的疑似乱数 & 2D バリューノイズ / fBm 関数
+    // =========================================================================
+    class SeededRandom {
+      constructor(seed = 12345) {
+        this.state = seed >>> 0;
+      }
+      next() {
+        // Mulberry32 PRNG
+        let t = (this.state += 0x6D2B79F5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      }
+      range(min, max) {
+        return min + this.next() * (max - min);
+      }
+    }
+
+    // 座標ハッシュによる2Dバリューノイズ
+    function createNoise2D(seed) {
+      const rng = new SeededRandom(seed);
+      const perm = new Uint8Array(512);
+      const p = new Uint8Array(256);
+      for (let i = 0; i < 256; i++) p[i] = i;
+      for (let i = 255; i > 0; i--) {
+        const j = Math.floor(rng.next() * (i + 1));
+        const tmp = p[i]; p[i] = p[j]; p[j] = tmp;
+      }
+      for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
+
+      const grad = (hash, x, y) => {
+        const h = hash & 7;
+        const u = h < 4 ? x : y;
+        const v = h < 4 ? y : x;
+        return ((h & 1) ? -u : u) + ((h & 2) ? -2.0 * v : 2.0 * v);
+      };
+
+      const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+      const lerp = (a, b, t) => a + t * (b - a);
+
+      return function noise(x, y) {
+        const X = Math.floor(x) & 255;
+        const Y = Math.floor(y) & 255;
+        const xf = x - Math.floor(x);
+        const yf = y - Math.floor(y);
+        const u = fade(xf);
+        const v = fade(yf);
+
+        const aa = perm[perm[X] + Y];
+        const ab = perm[perm[X] + Y + 1];
+        const ba = perm[perm[X + 1] + Y];
+        const bb = perm[perm[X + 1] + Y + 1];
+
+        const x1 = lerp(grad(aa, xf, yf), grad(ba, xf - 1, yf), u);
+        const x2 = lerp(grad(ab, xf, yf - 1), grad(bb, xf - 1, yf - 1), u);
+        // -1.0 〜 1.0 付近に正規化
+        return lerp(x1, x2, v) * 0.45;
+      };
+    }
+
+    // 多層ノイズ (fBm: Fractional Brownian Motion)
+    function fbm(noiseFn, x, y, octaves = 5, lacunarity = 2.05, gain = 0.5) {
+      let sum = 0;
+      let amp = 0.5;
+      let freq = 1.0;
+      let maxAmp = 0;
+      for (let i = 0; i < octaves; i++) {
+        sum += amp * noiseFn(x * freq, y * freq);
+        maxAmp += amp;
+        freq *= lacunarity;
+        amp *= gain;
+      }
+      return sum / maxAmp;
+    }
+
+    // =========================================================================
+    // 2. 地形・エコトープ設定パラメータ
+    // =========================================================================
+    const WORLD_SIZE = 140;
+    const TERRAIN_SEGMENTS = 140;
+    const HALF_SIZE = WORLD_SIZE / 2;
+    const MAX_HEIGHT = 24;
+
+    let currentSeed = 4219;
+    let isEcotopeMapMode = false;
+
+    // シーン・カメラ・レンダラー初期化
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    const FOG_COLOR = 0xd6e4ed;
+    scene.background = new THREE.Color(FOG_COLOR);
+    scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0082);
+
+    const camera = new THREE.PerspectiveCamera(
+      48,
+      window.innerWidth / window.innerHeight,
+      0.5,
+      450
+    );
+    camera.position.set(62, 42, 68);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    container.appendChild(renderer.domElement);
+
+    // OrbitControls
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.minDistance = 18;
+    controls.maxDistance = 135;
+    controls.maxPolarAngle = Math.PI * 0.465; // 地面下に潜らないように制限
+    controls.target.set(0, 4, 0);
+    controls.update();
+
+    // =========================================================================
+    // 3. ライティング・影・スカイドーム
+    // =========================================================================
+    // 空のグラデーションドーム（外部画像不要）
+    const skyGeo = new THREE.SphereGeometry(240, 32, 20);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        topColor: { value: new THREE.Color(0x6da4d8) },
+        bottomColor: { value: new THREE.Color(FOG_COLOR) },
+        offset: { value: 18.0 },
+        exponent: { value: 0.65 }
+      },
+      vertexShader: `
+        varying vec3 vWorldPosition;
+        void main() {
+          vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+          vWorldPosition = worldPosition.xyz;
+          gl_Position = projectionMatrix * viewMatrix * worldPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 bottomColor;
+        uniform float offset;
+        uniform float exponent;
+        varying vec3 vWorldPosition;
+        void main() {
+          float h = normalize(vWorldPosition + vec3(0.0, offset, 0.0)).y;
+          gl_FragColor = vec4(mix(bottomColor, topColor, max(pow(max(h, 0.0), exponent), 0.0)), 1.0);
+        }
+      `
+    });
+    scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+    // 環境光 & 半球光
+    const hemiLight = new THREE.HemisphereLight(0xdff2ff, 0x4b5c3e, 0.85);
+    hemiLight.position.set(0, 80, 0);
+    scene.add(hemiLight);
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.22);
+    scene.add(ambientLight);
+
+    // 太陽光（DirectionalLight + ソフトシャドウ）
+    const sunLight = new THREE.DirectionalLight(0xfff1d6, 2.2);
+    sunLight.position.set(55, 72, 38);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    const shadowBound = 78;
+    sunLight.shadow.camera.left = -shadowBound;
+    sunLight.shadow.camera.right = shadowBound;
+    sunLight.shadow.camera.top = shadowBound;
+    sunLight.shadow.camera.bottom = -shadowBound;
+    sunLight.shadow.camera.near = 15;
+    sunLight.shadow.camera.far = 210;
+    sunLight.shadow.bias = -0.0006;
+    sunLight.shadow.normalBias = 0.04;
+    scene.add(sunLight);
+
+    // =========================================================================
+    // 4. 浮遊する花粉・塵パーティクル（木漏れ日演出）
+    // =========================================================================
+    const pollenCount = 320;
+    const pollenGeo = new THREE.BufferGeometry();
+    const pollenPositions = new Float32Array(pollenCount * 3);
+    const pollenPhases = new Float32Array(pollenCount);
+    const pollenRng = new SeededRandom(999);
+    for (let i = 0; i < pollenCount; i++) {
+      pollenPositions[i * 3] = pollenRng.range(-HALF_SIZE * 0.85, HALF_SIZE * 0.85);
+      pollenPositions[i * 3 + 1] = pollenRng.range(2, 26);
+      pollenPositions[i * 3 + 2] = pollenRng.range(-HALF_SIZE * 0.85, HALF_SIZE * 0.85);
+      pollenPhases[i] = pollenRng.range(0, Math.PI * 2);
+    }
+    pollenGeo.setAttribute('position', new THREE.BufferAttribute(pollenPositions, 3));
+    const pollenMat = new THREE.PointsMaterial({
+      color: 0xfff8dc,
+      size: 0.42,
+      transparent: true,
+      opacity: 0.6,
+      depthWrite: false
+    });
+    const pollenPoints = new THREE.Points(pollenGeo, pollenMat);
+    scene.add(pollenPoints);
+
+    // =========================================================================
+    // 5. 森・地形を格納するグループと参照
+    // =========================================================================
+    let forestGroup = new THREE.Group();
+    scene.add(forestGroup);
+
+    let terrainMesh = null;
+    let naturalColorsArray = null;
+    let ecotopeColorsArray = null;
+
+    // 岩用の変形十二面体ジオメトリ生成ヘルパー
+    function createRockGeometry(seed) {
+      const geo = new THREE.DodecahedronGeometry(1.0, 1);
+      const pos = geo.attributes.position;
+      const rng = new SeededRandom(seed);
+      const v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        const n = 0.82 + 0.34 * Math.sin(v.x * 2.5 + seed) * Math.cos(v.z * 2.3) + rng.range(-0.08, 0.08);
+        v.multiplyScalar(n);
+        v.y *= 0.68; // 少し平たい自然石の比率
+        pos.setXYZ(i, v.x, v.y, v.z);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // 草叢（交差する複数ブレード）のジオメトリ生成
+    function createGrassTuftGeometry() {
+      const positions = [];
+      const normals = [];
+      const blades = 3;
+      for (let i = 0; i < blades; i++) {
+        const angle = (i / blades) * Math.PI;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const w = 0.22;
+        const h = 0.95 + (i % 2) * 0.22;
+
+        // 下辺左・下辺右・先端
+        positions.push(
+          -w * cos, 0, -w * sin,
+           w * cos, 0,  w * sin,
+          0.08 * sin, h, -0.08 * cos
+        );
+        // 上向きのソフトな法線で光が柔らかく回るようにする
+        normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      return geo;
+    }
+
+    // 空間ハッシュ（最小距離チェックで樹木の重なりを防ぐ）
+    class SpatialHash {
+      constructor(cellSize) {
+        this.cellSize = cellSize;
+        this.cells = new Map();
+      }
+      _key(cx, cz) {
+        return `${cx},${cz}`;
+      }
+      canPlace(x, z, minDist) {
+        const cx = Math.floor(x / this.cellSize);
+        const cz = Math.floor(z / this.cellSize);
+        const r = Math.ceil(minDist / this.cellSize);
+        const minDistSq = minDist * minDist;
+        for (let dx = -r; dx <= r; dx++) {
+          for (let dz = -r; dz <= r; dz++) {
+            const list = this.cells.get(this._key(cx + dx, cz + dz));
+            if (!list) continue;
+            for (const p of list) {
+              const ddx = p.x - x;
+              const ddz = p.z - z;
+              if (ddx * ddx + ddz * ddz < minDistSq) return false;
+            }
+          }
+        }
+        return true;
+      }
+      add(x, z) {
+        const cx = Math.floor(x / this.cellSize);
+        const cz = Math.floor(z / this.cellSize);
+        const key = this._key(cx, cz);
+        if (!this.cells.has(key)) this.cells.set(key, []);
+        this.cells.get(key).push({ x, z });
+      }
+    }
+
+    // =========================================================================
+    // 6. 地形とエコトープ森の生成メイン関数
+    // =========================================================================
+    function buildForest(seed) {
+      // 既存グループのメモリ解放・削除
+      while (forestGroup.children.length > 0) {
+        const obj = forestGroup.children[0];
+        forestGroup.remove(obj);
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+          else obj.material.dispose();
+        }
+      }
+
+      const rng = new SeededRandom(seed);
+      const heightNoise = createNoise2D(seed + 11);
+      const moistureNoise = createNoise2D(seed + 107);
+      const detailNoise = createNoise2D(seed + 313);
+
+      // 地形の高さ関数（丘・尾根・谷を明確に表現）
+      function sampleHeight(x, z) {
+        const nx = x / WORLD_SIZE;
+        const nz = z / WORLD_SIZE;
+        const base = fbm(heightNoise, nx * 2.6 + 5.1, nz * 2.6 + 2.3, 5);
+        const ridge = 1.0 - Math.abs(fbm(detailNoise, nx * 1.9 + 1.4, nz * 1.9 + 7.2, 3) * 1.8);
+        // 端を緩やかに持ち上げて盆地感を演出
+        const distFromCenter = Math.hypot(x, z) / HALF_SIZE;
+        const valleyDip = Math.exp(-distFromCenter * distFromCenter * 2.2) * -0.18;
+        const hRaw = base * 0.85 + ridge * 0.25 + valleyDip;
+        return hRaw * MAX_HEIGHT + 6.0;
+      }
+
+      // 湿度マップ (0.0: 乾燥 〜 1.0: 湿潤)
+      function sampleMoisture(x, z, normH) {
+        const nx = x / WORLD_SIZE;
+        const nz = z / WORLD_SIZE;
+        const mNoise = fbm(moistureNoise, nx * 2.2 + 3.7, nz * 2.2 + 8.1, 3) * 0.5 + 0.5;
+        // 低標高ほど湿りやすく、ノイズで局所的な湿潤差を加える
+        return THREE.MathUtils.clamp((1.0 - normH) * 0.68 + mNoise * 0.42, 0, 1);
+      }
+
+      // 地形ジオメトリ生成
+      const terrainGeo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, TERRAIN_SEGMENTS, TERRAIN_SEGMENTS);
+      terrainGeo.rotateX(-Math.PI / 2);
+
+      const posAttr = terrainGeo.attributes.position;
+      let minH = Infinity;
+      let maxH = -Infinity;
+      for (let i = 0; i < posAttr.count; i++) {
+        const x = posAttr.getX(i);
+        const z = posAttr.getZ(i);
+        const y = sampleHeight(x, z);
+        posAttr.setY(i, y);
+        if (y < minH) minH = y;
+        if (y > maxH) maxH = y;
+      }
+      terrainGeo.computeVertexNormals();
+      const normAttr = terrainGeo.attributes.normal;
+      const heightSpan = Math.max(maxH - minH, 0.001);
+
+      // 自然カラー と エコトープマップカラー の両方を計算
+      naturalColorsArray = new Float32Array(posAttr.count * 3);
+      ecotopeColorsArray = new Float32Array(posAttr.count * 3);
+
+      const cValley = new THREE.Color(0x2f4d2d);   // 谷：暗い湿った土・苔グリーン
+      const cForest = new THREE.Color(0x4b7438);   // 中腹：豊かな森グリーン
+      const cRidge  = new THREE.Color(0x8a874f);   // 尾根：乾いたオリーブ・黄土色
+      const cRock   = new THREE.Color(0x786d64);   // 急斜面：灰茶色の岩肌
+
+      const ecoValley = new THREE.Color(0x2d7a78); // 谷・湿潤
+      const ecoForest = new THREE.Color(0x4b8b3b); // 中腹・混交林
+      const ecoRidge  = new THREE.Color(0x9d9c4b); // 尾根・乾燥
+      const ecoRock   = new THREE.Color(0x7d6b5d); // 急斜面・岩石
+
+      const tempColor = new THREE.Color();
+      const tempEco = new THREE.Color();
+
+      for (let i = 0; i < posAttr.count; i++) {
+        const x = posAttr.getX(i);
+        const y = posAttr.getY(i);
+        const z = posAttr.getZ(i);
+        const ny = normAttr.getY(i); // 1に近いほど平坦、低いほど急斜面
+        const normH = (y - minH) / heightSpan;
+        const moisture = sampleMoisture(x, z, normH);
+        const steepness = 1.0 - ny;
+
+        // 自然カラーブレンド
+        if (normH < 0.35) {
+          tempColor.copy(cValley).lerp(cForest, normH / 0.35);
+        } else if (normH < 0.72) {
+          tempColor.copy(cForest).lerp(cRidge, (normH - 0.35) / 0.37);
+        } else {
+          tempColor.copy(cRidge);
+        }
+        // 湿度が高い場所は少し濃く苔むした色に寄せる
+        tempColor.lerp(cValley, Math.max(0, moisture - 0.55) * 0.6);
+        // 急斜面は岩肌の色にブレンド
+        const rockBlend = THREE.MathUtils.smoothstep(steepness, 0.14, 0.34);
+        tempColor.lerp(cRock, rockBlend);
+
+        naturalColorsArray[i * 3] = tempColor.r;
+        naturalColorsArray[i * 3 + 1] = tempColor.g;
+        naturalColorsArray[i * 3 + 2] = tempColor.b;
+
+        // エコトープマップ用カラー（ゾーンを明瞭に表示）
+        if (steepness > 0.22) {
+          tempEco.copy(ecoRock);
+        } else if (normH < 0.34 && moisture > 0.52) {
+          tempEco.copy(ecoValley);
+        } else if (normH > 0.62 || moisture < 0.36) {
+          tempEco.copy(ecoRidge);
+        } else {
+          tempEco.copy(ecoForest);
+        }
+        ecotopeColorsArray[i * 3] = tempEco.r;
+        ecotopeColorsArray[i * 3 + 1] = tempEco.g;
+        ecotopeColorsArray[i * 3 + 2] = tempEco.b;
+      }
+
+      const activeColors = isEcotopeMapMode ? ecotopeColorsArray : naturalColorsArray;
+      terrainGeo.setAttribute('color', new THREE.BufferAttribute(activeColors.slice(), 3));
+
+      const terrainMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.94,
+        metalness: 0.02,
+        flatShading: false
+      });
+
+      terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+      terrainMesh.receiveShadow = true;
+      forestGroup.add(terrainMesh);
+
+      // 任意の(x, z)での高さ・法線Yを取得する補間関数
+      function getTerrainInfo(x, z) {
+        const u = THREE.MathUtils.clamp((x + HALF_SIZE) / WORLD_SIZE, 0, 1);
+        const v = THREE.MathUtils.clamp((z + HALF_SIZE) / WORLD_SIZE, 0, 1);
+        const ix = Math.min(Math.floor(u * TERRAIN_SEGMENTS), TERRAIN_SEGMENTS - 1);
+        const iz = Math.min(Math.floor(v * TERRAIN_SEGMENTS), TERRAIN_SEGMENTS - 1);
+        const stride = TERRAIN_SEGMENTS + 1;
+        const idx = iz * stride + ix;
+        const y = sampleHeight(x, z);
+        const ny = normAttr.getY(idx);
+        const nx = normAttr.getX(idx);
+        const nz = normAttr.getZ(idx);
+        const normH = (y - minH) / heightSpan;
+        const moisture = sampleMoisture(x, z, normH);
+        return { y, nx, ny, nz, normH, moisture, steepness: 1.0 - ny };
+      }
+
+      // =======================================================================
+      // エコトープ規則による配置候補のサンプリング
+      // =======================================================================
+      const broadleafTrunks = [];
+      const broadleafCanopies = [];
+      const coniferTrunks = [];
+      const coniferFoliage = [];
+      const shrubsData = [];
+      const grassData = [];
+      const rocksData = [];
+
+      const treeHash = new SpatialHash(4.0);
+      const dummy = new THREE.Object3D();
+
+      // 1) 樹木 & 岩 & 低木の候補チェック
+      const candidateCount = 4200;
+      for (let i = 0; i < candidateCount; i++) {
+        const x = rng.range(-HALF_SIZE + 4, HALF_SIZE - 4);
+        const z = rng.range(-HALF_SIZE + 4, HALF_SIZE - 4);
+        const info = getTerrainInfo(x, z);
+
+        // 急斜面ルール: 岩石が出やすく、樹木はほぼ生えない
+        if (info.steepness > 0.21) {
+          if (rng.next() < 0.24 && treeHash.canPlace(x, z, 2.2)) {
+            rocksData.push({
+              x, y: info.y - rng.range(0.15, 0.55), z,
+              scale: rng.range(0.9, 2.6),
+              rx: rng.range(0, Math.PI), ry: rng.range(0, Math.PI * 2), rz: rng.range(0, Math.PI),
+              color: new THREE.Color().setHSL(0.08 + rng.range(-0.02, 0.02), 0.08, rng.range(0.38, 0.52))
+            });
+            treeHash.add(x, z);
+          }
+          continue;
+        }
+
+        // 谷・湿潤エリア: 広葉樹が多く、低木も豊富
+        const isValley = info.normH < 0.34 && info.moisture > 0.50;
+        // 尾根・乾燥エリア: 針葉樹主体
+        const isRidge = info.normH > 0.62 || info.moisture < 0.36;
+
+        // 樹木の配置確率
+        const treeProb = isValley ? 0.34 : isRidge ? 0.26 : 0.32;
+        if (rng.next() < treeProb && treeHash.canPlace(x, z, 3.8)) {
+          const placeBroadleaf = isValley ? rng.next() < 0.85 : isRidge ? rng.next() < 0.14 : rng.next() < 0.48;
+
+          if (placeBroadleaf) {
+            const hScale = rng.range(0.85, 1.45);
+            broadleafTrunks.push({ x, y: info.y, z, h: 3.4 * hScale, r: 0.34 * hScale });
+            // 複数クラスタの樹冠で自然なシルエットに
+            const clusterCount = 4 + Math.floor(rng.next() * 2);
+            const baseHue = rng.range(0.24, 0.31);
+            for (let c = 0; c < clusterCount; c++) {
+              const ang = (c / clusterCount) * Math.PI * 2 + rng.range(-0.3, 0.3);
+              const dist = c === 0 ? 0 : rng.range(0.8, 1.45) * hScale;
+              const cy = info.y + (c === 0 ? 4.4 : rng.range(3.3, 4.1)) * hScale;
+              broadleafCanopies.push({
+                x: x + Math.cos(ang) * dist,
+                y: cy,
+                z: z + Math.sin(ang) * dist,
+                scale: (c === 0 ? rng.range(1.6, 2.0) : rng.range(1.1, 1.55)) * hScale,
+                color: new THREE.Color().setHSL(baseHue + rng.range(-0.02, 0.02), rng.range(0.42, 0.56), rng.range(0.28, 0.40))
+              });
+            }
+          } else {
+            // 針葉樹（3段コーン）
+            const hScale = rng.range(0.9, 1.65);
+            coniferTrunks.push({ x, y: info.y, z, h: 4.5 * hScale, r: 0.28 * hScale });
+            const layers = 3;
+            const baseHue = rng.range(0.32, 0.39);
+            for (let l = 0; l < layers; l++) {
+              const ly = info.y + (2.3 + l * 1.45) * hScale;
+              const radius = (2.1 - l * 0.48) * hScale;
+              const coneH = (2.6 - l * 0.35) * hScale;
+              coniferFoliage.push({
+                x, y: ly, z,
+                radius, coneH,
+                color: new THREE.Color().setHSL(baseHue + rng.range(-0.015, 0.015), rng.range(0.35, 0.48), rng.range(0.18, 0.28))
+              });
+            }
+          }
+          treeHash.add(x, z);
+          continue;
+        }
+
+        // 低木の配置（谷〜中腹に多く、尾根は少なめ）
+        const shrubProb = isValley ? 0.22 : isRidge ? 0.06 : 0.14;
+        if (rng.next() < shrubProb && treeHash.canPlace(x, z, 1.4)) {
+          shrubsData.push({
+            x, y: info.y + 0.15, z,
+            sx: rng.range(0.65, 1.25),
+            sy: rng.range(0.5, 0.95),
+            sz: rng.range(0.65, 1.25),
+            ry: rng.range(0, Math.PI * 2),
+            color: new THREE.Color().setHSL(rng.range(0.24, 0.34), rng.range(0.38, 0.52), rng.range(0.25, 0.38))
+          });
+        }
+      }
+
+      // 2) 草叢の密な配置（谷・湿潤エリアに集中、急斜面や乾燥尾根は疎ら）
+      const grassAttempts = 5500;
+      for (let i = 0; i < grassAttempts; i++) {
+        const x = rng.range(-HALF_SIZE + 2, HALF_SIZE - 2);
+        const z = rng.range(-HALF_SIZE + 2, HALF_SIZE - 2);
+        const info = getTerrainInfo(x, z);
+        if (info.steepness > 0.24) continue;
+        const prob = info.moisture * 0.78 + (1.0 - info.normH) * 0.22;
+        if (rng.next() < prob) {
+          grassData.push({
+            x, y: info.y, z,
+            scale: rng.range(0.65, 1.45) * (0.6 + info.moisture * 0.55),
+            ry: rng.range(0, Math.PI * 2),
+            tiltX: rng.range(-0.12, 0.12),
+            tiltZ: rng.range(-0.12, 0.12),
+            color: new THREE.Color().setHSL(
+              THREE.MathUtils.lerp(0.16, 0.28, info.moisture) + rng.range(-0.02, 0.02),
+              rng.range(0.42, 0.62),
+              rng.range(0.28, 0.44)
+            )
+          });
+        }
+      }
+
+      // =======================================================================
+      // InstancedMesh による高速バッチ描画
+      // =======================================================================
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4632, roughness: 0.95 });
+      const foliageMat = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true });
+      const rockMat = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0.05, flatShading: true });
+      const grassMat = new THREE.MeshStandardMaterial({
+        side: THREE.DoubleSide,
+        roughness: 0.88
+      });
+
+      // 広葉樹の幹
+      if (broadleafTrunks.length > 0) {
+        const geo = new THREE.CylinderGeometry(0.6, 1.0, 1.0, 7);
+        geo.translate(0, 0.5, 0);
+        const mesh = new THREE.InstancedMesh(geo, trunkMat, broadleafTrunks.length);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        broadleafTrunks.forEach((d, i) => {
+          dummy.position.set(d.x, d.y - 0.15, d.z);
+          dummy.rotation.set(0, rng.range(0, Math.PI * 2), 0);
+          dummy.scale.set(d.r, d.h, d.r);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+        });
+        forestGroup.add(mesh);
+      }
+
+      // 広葉樹の樹冠
+      if (broadleafCanopies.length > 0) {
+        const geo = new THREE.IcosahedronGeometry(1.0, 1);
+        const mesh = new THREE.InstancedMesh(geo, foliageMat, broadleafCanopies.length);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        broadleafCanopies.forEach((d, i) => {
+          dummy.position.set(d.x, d.y, d.z);
+          dummy.rotation.set(rng.range(0, Math.PI), rng.range(0, Math.PI), 0);
+          dummy.scale.set(d.scale, d.scale * 0.86, d.scale);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+          mesh.setColorAt(i, d.color);
+        });
+        mesh.instanceColor.needsUpdate = true;
+        forestGroup.add(mesh);
+      }
+
+      // 針葉樹の幹
+      if (coniferTrunks.length > 0) {
+        const geo = new THREE.CylinderGeometry(0.45, 1.0, 1.0, 6);
+        geo.translate(0, 0.5, 0);
+        const mesh = new THREE.InstancedMesh(geo, trunkMat, coniferTrunks.length);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        coniferTrunks.forEach((d, i) => {
+          dummy.position.set(d.x, d.y - 0.15, d.z);
+          dummy.rotation.set(0, rng.range(0, Math.PI * 2), 0);
+          dummy.scale.set(d.r, d.h, d.r);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+        });
+        forestGroup.add(mesh);
+      }
+
+      // 針葉樹の葉（コーン）
+      if (coniferFoliage.length > 0) {
+        const geo = new THREE.ConeGeometry(1.0, 1.0, 7);
+        const mesh = new THREE.InstancedMesh(geo, foliageMat, coniferFoliage.length);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        coniferFoliage.forEach((d, i) => {
+          dummy.position.set(d.x, d.y, d.z);
+          dummy.rotation.set(0, rng.range(0, Math.PI * 2), 0);
+          dummy.scale.set(d.radius, d.coneH, d.radius);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+          mesh.setColorAt(i, d.color);
+        });
+        mesh.instanceColor.needsUpdate = true;
+        forestGroup.add(mesh);
+      }
+
+      // 低木
+      if (shrubsData.length > 0) {
+        const geo = new THREE.IcosahedronGeometry(0.75, 0);
+        const mesh = new THREE.InstancedMesh(geo, foliageMat, shrubsData.length);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        shrubsData.forEach((d, i) => {
+          dummy.position.set(d.x, d.y, d.z);
+          dummy.rotation.set(0, d.ry, 0);
+          dummy.scale.set(d.sx, d.sy, d.sz);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+          mesh.setColorAt(i, d.color);
+        });
+        mesh.instanceColor.needsUpdate = true;
+        forestGroup.add(mesh);
+      }
+
+      // 岩石・巨礫
+      if (rocksData.length > 0) {
+        const geo = createRockGeometry(seed + 55);
+        const mesh = new THREE.InstancedMesh(geo, rockMat, rocksData.length);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        rocksData.forEach((d, i) => {
+          dummy.position.set(d.x, d.y, d.z);
+          dummy.rotation.set(d.rx, d.ry, d.rz);
+          dummy.scale.setScalar(d.scale);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+          mesh.setColorAt(i, d.color);
+        });
+        mesh.instanceColor.needsUpdate = true;
+        forestGroup.add(mesh);
+      }
+
+      // 草叢
+      if (grassData.length > 0) {
+        const geo = createGrassTuftGeometry();
+        const mesh = new THREE.InstancedMesh(geo, grassMat, grassData.length);
+        mesh.receiveShadow = true;
+        grassData.forEach((d, i) => {
+          dummy.position.set(d.x, d.y - 0.05, d.z);
+          dummy.rotation.set(d.tiltX, d.ry, d.tiltZ);
+          dummy.scale.setScalar(d.scale);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+          mesh.setColorAt(i, d.color);
+        });
+        mesh.instanceColor.needsUpdate = true;
+        forestGroup.add(mesh);
+      }
+
+      // UIのカウント表示を更新
+      document.getElementById('seed-badge').textContent = `Seed: ${seed}`;
+      document.getElementById('count-trees').textContent = (broadleafTrunks.length + coniferTrunks.length).toLocaleString();
+      document.getElementById('count-shrubs').textContent = shrubsData.length.toLocaleString();
+      document.getElementById('count-grass').textContent = grassData.length.toLocaleString();
+      document.getElementById('count-rocks').textContent = rocksData.length.toLocaleString();
+    }
+
+    // 初期生成
+    buildForest(currentSeed);
+
+    // =========================================================================
+    // 7. UI イベントハンドリング
+    // =========================================================================
+    document.getElementById('btn-regenerate').addEventListener('click', () => {
+      currentSeed = Math.floor(Math.random() * 99999);
+      buildForest(currentSeed);
+    });
+
+    const toggleLabel = document.getElementById('toggle-label');
+    const toggleDot = document.getElementById('toggle-dot');
+    document.getElementById('btn-toggle-map').addEventListener('click', () => {
+      isEcotopeMapMode = !isEcotopeMapMode;
+      toggleLabel.textContent = `エコトープマップ表示: ${isEcotopeMapMode ? 'ON' : 'OFF'}`;
+      toggleDot.className = `w-2 h-2 rounded-full ${isEcotopeMapMode ? 'bg-amber-500' : 'bg-emerald-500'}`;
+
+      if (terrainMesh && naturalColorsArray && ecotopeColorsArray) {
+        const attr = terrainMesh.geometry.attributes.color;
+        attr.array.set(isEcotopeMapMode ? ecotopeColorsArray : naturalColorsArray);
+        attr.needsUpdate = true;
+      }
+    });
+
+    // リサイズ対応
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 8. アニメーションループ
+    // =========================================================================
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const elapsed = clock.getElapsedTime();
+
+      // 花粉・塵の穏やかな浮遊
+      const pAttr = pollenGeo.attributes.position;
+      for (let i = 0; i < pollenCount; i++) {
+        const phase = pollenPhases[i];
+        pAttr.array[i * 3] += Math.sin(elapsed * 0.4 + phase) * 0.008;
+        pAttr.array[i * 3 + 1] += Math.cos(elapsed * 0.35 + phase) * 0.006;
+        pAttr.array[i * 3 + 2] += Math.sin(elapsed * 0.3 + phase * 1.5) * 0.008;
+      }
+      pAttr.needsUpdate = true;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
