@@ -27,6 +27,10 @@
   .view button:focus-visible { outline: 3px solid #6fa84f; outline-offset: -3px; }
   .empty { display: grid; place-items: center; color: var(--sub); }
   .note { margin: 14px 0 0; font-size: 14px; color: var(--sub); }
+  .lead { max-width: 60em; margin: 12px 0 0; }
+  .lead + ul { max-width: 60em; margin: 8px 0 0; padding-left: 1.4em; }
+  .how { margin: 8px 0 0; font-size: 15px; }
+  .diff { max-width: 60em; margin: 16px 0 0; padding-left: 14px; border-left: 3px solid var(--line); }
   .open { display: inline-block; margin-top: 6px; font-size: 14px; color: inherit; }
   @media (max-width: 640px) { .pair { grid-template-columns: 1fr; } }
 </style>
@@ -34,6 +38,16 @@
 <body>
 <main>
 <h1>「エコトープ規則」で3Dの森は変わるか</h1>
+
+<p class="lead">AIに3Dの植物を生やしてもらうとき、「エコトープ規則を使って」と指示するとリアルな空間になる、という投稿をXで見かけました。ほんとうかどうかを、指示のないプロンプトAと、指示のあるプロンプトBで確かめました。</p>
+
+<h2>結果：半分ほんと<small>Claude、Gemini、Grokの時点</small></h2>
+<p class="lead">植物の置き方は、3つのAIとも変わりました。見た目のリアルさは、指示の有無よりもAIによる差のほうが大きく出ました。</p>
+<ul>
+  <li>変わったこと：Bでは、標高や傾斜など、植物を置き分ける条件が増えました。水分まで考えていたのはClaudeとGeminiでした。</li>
+  <li>変わらなかったこと：木の作り込みは、Bで良くなったとは言えませんでした。Geminiの木は角ばったままで、Grokの木はBのほうが単純な形でした。</li>
+  <li>分からないこと：プロンプトBには「生態系や地形条件に基づいたリアルな分布に」という説明も入れました。「エコトープ規則」という言葉だけの効果かどうかは、今回の比較では分かりません。</li>
+</ul>
 
 <h2>プロンプト</h2>
 <div class="pair">
@@ -59,25 +73,28 @@
 - 外部テクスチャや外部アセットは使わず、コードのみで生成する</pre>
   </div>
 </div>
-<p class="note">AIごとの料金プラン、モデル、考える量の設定は揃えていません。どれも作り直しなしの1回目の結果です。同じプロンプトでも、作り直すと結果は変わります。</p>
+<p class="note">AIごとの料金プラン、モデル、考える量の設定は揃えていません。ClaudeとGeminiは、作り直しなしの1回目の結果です。同じプロンプトでも、作り直すと結果は変わります。映像の下の説明は、AIが書いたコードを読んでまとめました。</p>
 
 <h2>Claude<small>Opus 5.6（中）・Max 5xプラン</small></h2>
 <div class="pair">
-  <div><h3>A</h3><div class="view" data-src="claude/a"></div></div>
-  <div><h3>B</h3><div class="view" data-src="claude/b"></div></div>
+  <div><h3>A</h3><div class="view" data-src="claude/a"></div><p class="how">木は3種類。高い場所ほど針葉樹を増やし、急斜面を避け、低木は林の縁、シダは森の中と水辺に多く置いていました。指示がなくても、生態に沿った置き方がある程度入っていました。</p></div>
+  <div><h3>B</h3><div class="view" data-src="claude/b"></div><p class="how">木は5種類。標高・傾斜・水分・日照の適した範囲を種ごとに決め、いちばん足りない条件で育ちやすさを決めていました。水分は地形から水の集まり方を計算して求め、下草の条件には木が作る日陰も加えていました。</p></div>
 </div>
+<p class="diff">置き方の根拠は大きく増えました。ただしAも自然に見えるので、最初の画面だけでは差が分かりにくい結果でした。</p>
 
 <h2>Gemini<small>Helium・Google AI Plusプラン</small></h2>
 <div class="pair">
-  <div><h3>A</h3><div class="view" data-src="gemini/a"></div></div>
-  <div><h3>B</h3><div class="view" data-src="gemini/b"></div></div>
+  <div><h3>A</h3><div class="view" data-src="gemini/a"></div><p class="how">急斜面を避けるほかは、木の種類も場所もほぼ乱数で決めていました。</p></div>
+  <div><h3>B</h3><div class="view" data-src="gemini/b"></div><p class="how">標高・傾斜・湿度で、谷・中腹・尾根・急斜面の4つに分けていました。広葉樹を選ぶ確率は、谷で85%、中腹で48%、尾根で14%でした。</p></div>
 </div>
+<p class="diff">置き方の変化が、3つのAIの中でいちばんはっきり出ました。木の形はAもBも角ばっていて、ゲームのような見た目は変わりませんでした。</p>
 
-<h2>Grok</h2>
+<h2>Grok<small>Web版（モデル名は表示なし）・Proプラン</small></h2>
 <div class="pair">
-  <div><h3>A</h3><div class="view empty">準備中</div></div>
-  <div><h3>B</h3><div class="view empty">準備中</div></div>
+  <div><h3>A</h3><div class="view" data-src="grok/a"></div><p class="how">木は標高が中くらいの場所だけに置いていました。低木と草は低すぎる場所を避けるだけで、傾斜は見ていませんでした。</p></div>
+  <div><h3>B</h3><div class="view" data-src="grok/b"></div><p class="how">標高に加えて傾斜も条件にしていました。岩は急斜面か高い場所に置き、草は低い場所ほど多くしていました。地面の色は、標高に加えて傾斜でも変えていました。</p></div>
 </div>
+<p class="diff">条件は増えましたが、水分・日当たり・木と下草の関係はBにもなく、木の種類はAもBも1つでした。見た目のリアルさが増したとは言いにくい結果でした。</p>
 
 <h2>ChatGPT</h2>
 <div class="pair">
