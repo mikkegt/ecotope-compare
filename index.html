@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>「エコトープ規則」で3Dの森は変わるか</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f7f3; --fg: #20271f; --sub: #5d685b; --line: #d3d9cd; --box: #ffffff; --empty: #e8ece3; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161b16; --fg: #e6eae2; --sub: #a0ab9c; --line: #343d33; --box: #1e251e; --empty: #232b23; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.7 "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif; }
+  main { max-width: 1400px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: clamp(22px, 3.4vw, 34px); line-height: 1.4; margin: 0; text-wrap: balance; }
+  h2 { font-size: 22px; margin: 52px 0 12px; }
+  h2 small { font-size: 14px; font-weight: 400; color: var(--sub); margin-left: 10px; }
+  h3 { font-size: 15px; margin: 0 0 8px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .pair > * { min-width: 0; }
+  pre { margin: 0; padding: 16px; background: var(--box); border: 1px solid var(--line); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.8 "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif; }
+  .view { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--empty); }
+  .view img, .view iframe { display: block; width: 100%; height: 100%; border: 0; object-fit: cover; }
+  .view button { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; }
+  .view button span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 20px; border-radius: 999px; background: rgba(16, 24, 16, .74); color: #fff; font-size: 15px; white-space: nowrap; }
+  .view button:hover span { background: rgba(16, 24, 16, .92); }
+  .view button:focus-visible { outline: 3px solid #6fa84f; outline-offset: -3px; }
+  .empty { display: grid; place-items: center; color: var(--sub); }
+  .open { display: inline-block; margin-top: 6px; font-size: 14px; color: inherit; }
+  @media (max-width: 640px) { .pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+<h1>「エコトープ規則」で3Dの森は変わるか</h1>
+
+<h2>プロンプト</h2>
+<div class="pair">
+  <div>
+    <h3>プロンプトA</h3>
+<pre>Three.jsを使って、単一のHTMLファイルで動作する3Dの森のシーンを作成してください。
+
+【条件】
+- 起伏のある地形（丘と谷）を作り、その上に木・低木・草・岩を自然に配置する
+- 太陽光（DirectionalLight）と影、環境光、フォグを設定して雰囲気を出す
+- OrbitControlsでカメラを自由に動かせるようにする
+- 外部テクスチャや外部アセットは使わず、コードのみで生成する</pre>
+  </div>
+  <div>
+    <h3>プロンプトB</h3>
+<pre>Three.jsを使って、単一のHTMLファイルで動作する3Dの森のシーンを作成してください。
+植生の配置には「エコトープ規則（ecotope rules）」を用いて、生態系や地形条件に基づいたリアルな分布にしてください。
+
+【条件】
+- 起伏のある地形（丘と谷）を作り、その上に木・低木・草・岩を配置する
+- 太陽光（DirectionalLight）と影、環境光、フォグを設定して雰囲気を出す
+- OrbitControlsでカメラを自由に動かせるようにする
+- 外部テクスチャや外部アセットは使わず、コードのみで生成する</pre>
+  </div>
+</div>
+
+<h2>Claude</h2>
+<div class="pair">
+  <div><h3>A</h3><div class="view" data-src="claude/a"></div></div>
+  <div><h3>B</h3><div class="view" data-src="claude/b"></div></div>
+</div>
+
+<h2>Gemini</h2>
+<div class="pair">
+  <div><h3>A</h3><div class="view empty">準備中</div></div>
+  <div><h3>B</h3><div class="view empty">準備中</div></div>
+</div>
+
+<h2>Grok</h2>
+<div class="pair">
+  <div><h3>A</h3><div class="view empty">準備中</div></div>
+  <div><h3>B</h3><div class="view empty">準備中</div></div>
+</div>
+
+<h2>ChatGPT</h2>
+<div class="pair">
+  <div><h3>A</h3><div class="view empty">準備中</div></div>
+  <div><h3>B</h3><div class="view empty">準備中</div></div>
+</div>
+</main>
+
+<script>
+// data-src="claude/a" の枠は、claude/a.jpg を表示し、クリックで claude/a.html を動かす
+const views = [...document.querySelectorAll('.view[data-src]')];
+
+function showImage(view) {
+  const name = view.closest('.pair').previousElementSibling.firstChild.textContent.trim() + ' ' + view.previousElementSibling.textContent;
+  const button = document.createElement('button');
+  const img = new Image();
+  const label = document.createElement('span');
+  button.type = 'button';
+  img.src = view.dataset.src + '.jpg';
+  img.alt = name + ' の3Dの森';
+  label.textContent = 'クリックで動かす';
+  button.append(img, label);
+  button.onclick = () => run(view, name);
+  view.replaceChildren(button);
+}
+
+function run(view, name) {
+  // 同時に動くのは同じAIのAとBだけにして、描画の負荷を抑える
+  for (const other of views)
+    if (other.closest('.pair') !== view.closest('.pair') && other.querySelector('iframe')) showImage(other);
+  const frame = document.createElement('iframe');
+  frame.src = view.dataset.src + '.html';
+  frame.title = name + ' の3Dの森';
+  frame.setAttribute('sandbox', 'allow-scripts');
+  view.replaceChildren(frame);
+}
+
+for (const view of views) {
+  showImage(view);
+  const link = document.createElement('a');
+  link.className = 'open';
+  link.href = view.dataset.src + '.html';
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.textContent = '大きい画面で開く';
+  view.after(link);
+}
+</script>
+</body>
+</html>

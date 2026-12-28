@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>谷あいの森 – Three.js</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #b9c6c0; }
+  canvas { display: block; touch-action: none; }
+  #msg, #hint {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    font: 14px/1.7 "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
+    transition: opacity .8s; pointer-events: none; text-align: center;
+  }
+  #msg { top: 46%; width: 88%; color: #22332a; }
+  #hint {
+    bottom: calc(18px + env(safe-area-inset-bottom)); padding: 6px 16px; border-radius: 6px;
+    color: #f3f5ec; background: rgba(22, 34, 26, .62); width: max-content; max-width: 88vw;
+    box-sizing: border-box;
+  }
+  .off { opacity: 0; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="msg">森を生成しています…</div>
+<div id="hint" class="off">ドラッグ：回転　ホイール／ピンチ：ズーム　右ドラッグ／2本指：移動</div>
+
+<script>
+  // Three.js本体を読み込めなかった場合の案内
+  window.addEventListener('error', () => {
+    if (!window.__forestReady) document.getElementById('msg').textContent =
+      '森を表示できませんでした。インターネット接続と、ブラウザのWebGL対応を確認してください。';
+  }, true);
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* =====================================================================
+ * 1. 調整用パラメータ
+ * ===================================================================== */
+const LOW = matchMedia('(pointer: coarse)').matches;      // スマホ・タブレットは軽量設定
+const CONFIG = {
+  seed: 20,
+  terrainSize: 440,
+  terrainSegments: LOW ? 220 : 340,
+  nearRadius: 105,                  // この半径の内側は高精細モデル＋影
+  forestRadius: 178,                // 木を配置する半径
+  treeSpacing: 4.3,                 // 小さくするほど木が増える
+  shrubs: LOW ? 500 : 1000,
+  ferns: LOW ? 900 : 2200,
+  rocks: 520,
+  grass: LOW ? 22000 : 70000,
+  grassFar: LOW ? 50 : 80,          // 草を描く最大距離
+  shadowMap: LOW ? 2048 : 4096,
+  fogDensity: 0.0062,
+  wind: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1,
+};
+const SUN = new THREE.Vector3(0.62, 0.56, -0.55).normalize();   // 太陽の方向
+
+/* =====================================================================
+ * 2. 乱数とノイズ
+ * ===================================================================== */
+function mulberry32(a) {
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rnd = mulberry32(CONFIG.seed);
+const rr = (a, b) => a + (b - a) * rnd();
+const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// 3次元の勾配ノイズ（-1〜1程度）
+const perm = new Uint8Array(512);
+{
+  const p = [...Array(256).keys()];
+  for (let i = 255; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+  for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
+}
+function grad(h, x, y, z) {
+  h &= 15;
+  const u = h < 8 ? x : y, v = h < 4 ? y : (h === 12 || h === 14 ? x : z);
+  return ((h & 1) ? -u : u) + ((h & 2) ? -v : v);
+}
+function noise(x, y, z = 0) {
+  const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z);
+  x -= X; y -= Y; z -= Z;
+  const f = t => t * t * t * (t * (t * 6 - 15) + 10), u = f(x), v = f(y), w = f(z);
+  const P = (i, j, k) => perm[perm[perm[(X + i) & 255] + ((Y + j) & 255)] + ((Z + k) & 255)];
+  const g = (i, j, k) => grad(P(i, j, k), x - i, y - j, z - k);
+  return lerp(
+    lerp(lerp(g(0,0,0), g(1,0,0), u), lerp(g(0,1,0), g(1,1,0), u), v),
+    lerp(lerp(g(0,0,1), g(1,0,1), u), lerp(g(0,1,1), g(1,1,1), u), v), w);
+}
+function fbm(x, y, oct = 4) {
+  let s = 0, a = 0.5;
+  for (let i = 0; i < oct; i++) { s += a * noise(x, y, i * 7.3); x *= 2.03; y *= 2.03; a *= 0.5; }
+  return s;
+}
+
+/* =====================================================================
+ * 3. 地形の定義（丘・谷・沢）
+ * ===================================================================== */
+// 谷底を蛇行する沢の中心線
+const streamX = z => 17 * Math.sin(z * 0.024) + 7 * Math.sin(z * 0.057 + 1.1);
+
+function heightAt(x, z) {
+  const d = Math.abs(x - streamX(z)) * (1 + 0.3 * noise(x * 0.05, z * 0.05, 5) + 0.3 * noise(x * 0.17, z * 0.17, 14));
+  const r = Math.hypot(x, z);
+  const hills = Math.max(0.5, 11 + 24 * fbm(x * 0.0125 + 3, z * 0.0125 - 8, 4));
+  let h = 0.55 - 1.9 * Math.exp(-((d / 4.6) ** 2));                  // 川床
+  h += sstep(5, 74, d) * hills;                                      // 谷の両側の丘
+  h += sstep(4, 16, d) * (0.9 * noise(x * 0.07, z * 0.07, 2) + 0.28 * noise(x * 0.23, z * 0.23, 9) + 0.5);
+  h += sstep(105, 210, r) * 20 * sstep(8, 60, d);                    // 外周は山並みで視界を閉じる
+  return h;
+}
+function normalAt(x, z, out = new THREE.Vector3()) {
+  const e = 0.5;
+  return out.set(heightAt(x - e, z) - heightAt(x + e, z), 2 * e, heightAt(x, z - e) - heightAt(x, z + e)).normalize();
+}
+// 森の濃さ（0=開けた草地、1=密な森）
+const forestAt = (x, z) => sstep(-0.16, 0.2, fbm(x * 0.021 + 40, z * 0.021 + 11, 3));
+
+const C = hex => new THREE.Color(hex);
+const PAL = {
+  meadow: C('#69783a'), moss: C('#4c6129'), litter: C('#5a4a2e'), soil: C('#6b5a40'), stone: C('#7f7c6e'), wet: C('#4b4636'),
+};
+// 地面の色（草の色もこの関数から作るので、草と地面がなじむ）
+function groundColor(x, z, h, ny, out) {
+  const f = forestAt(x, z), n = noise(x * 0.09, z * 0.09, 3) * 0.5 + 0.5;
+  out.copy(PAL.meadow).lerp(PAL.moss, clamp(f * 0.7 + n * 0.5, 0, 1));
+  out.lerp(PAL.litter, f * sstep(0.35, 0.75, n) * 0.75);
+  out.lerp(PAL.soil, sstep(0.86, 0.72, ny) * 0.8);
+  out.lerp(PAL.stone, sstep(0.76, 0.62, ny) * 0.7);
+  out.lerp(PAL.wet, sstep(0.75, 0.1, h) * 0.9);
+  return out;
+}
+
+/* =====================================================================
+ * 4. レンダラー・カメラ・操作
+ * ===================================================================== */
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, LOW ? 1.5 : 1.75));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.3, 900);
+camera.position.set(streamX(56) - 1, 7.5, 56);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(streamX(6) + 2, heightAt(streamX(6) + 2, 6) + 5, 6);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.screenSpacePanning = false;
+controls.minDistance = 4;
+controls.maxDistance = 95;
+controls.maxPolarAngle = Math.PI * 0.62;
+controls.listenToKeyEvents(window);
+
+/* =====================================================================
+ * 5. 光・フォグ・空
+ * ===================================================================== */
+const sun = new THREE.DirectionalLight('#ffe2b4', 4.3);
+sun.position.copy(SUN).multiplyScalar(240);
+sun.castShadow = true;
+sun.shadow.mapSize.setScalar(CONFIG.shadowMap);
+const S = 118;
+Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 60, far: 440 });
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.09;
+sun.shadow.radius = 1.6;
+scene.add(sun, sun.target);
+
+scene.add(new THREE.HemisphereLight('#b4d0e6', '#5d5a36', 1.55));   // 空と地面からの環境光
+scene.add(new THREE.AmbientLight('#ffffff', 0.22));
+
+scene.fog = new THREE.FogExp2('#c3cfca', CONFIG.fogDensity);
+
+// 空とフォグで共有する色の計算。太陽側の霞だけが暖色になる。
+const v3 = v => `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})`;
+const GLSL_ATMOS = /* glsl */`
+  const vec3 SUN_DIR = ${v3(SUN)};
+  vec3 hazeColor(vec3 d) {
+    float s = max(dot(normalize(vec3(d.x, 0.12, d.z)), normalize(vec3(SUN_DIR.x, 0.2, SUN_DIR.z))), 0.0);
+    return mix(vec3(0.69, 0.77, 0.78), vec3(0.97, 0.88, 0.70), pow(s, 3.0));
+  }
+  vec3 skyColor(vec3 d) {
+    float s = max(dot(d, SUN_DIR), 0.0);
+    vec3 c = mix(hazeColor(d), vec3(0.30, 0.55, 0.80), pow(clamp(d.y * 1.15, 0.0, 1.0), 0.6));
+    return c + vec3(1.0, 0.82, 0.52) * (pow(s, 9.0) * 0.22 + pow(s, 90.0) * 0.25);
+  }`;
+const GLSL_NOISE = /* glsl */`
+  float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
+  }`;
+const GLSL_FOG = /* glsl */`
+  vec3 applyHaze(vec3 col, vec3 toPoint, float worldY, float density) {
+    float dist = length(toPoint);
+    float a = 1.0 - exp(-density * density * dist * dist);
+    float mist = (1.0 - exp(-dist * 0.011)) * exp(-max(worldY, 0.0) / 7.0) * 0.32;   // 谷底にたまる霧
+    return mix(col, hazeColor(toPoint / dist), clamp(a + mist * (1.0 - a), 0.0, 1.0));
+  }`;
+
+// scene.fog の計算を「方向と高さを考慮する霞」に差し替える
+Object.assign(THREE.ShaderChunk, {
+  fog_pars_vertex: `#ifdef USE_FOG\n varying vec3 vFogView;\n#endif`,
+  fog_vertex: `#ifdef USE_FOG\n vFogView = mvPosition.xyz;\n#endif`,
+  fog_pars_fragment: `#ifdef USE_FOG\n uniform vec3 fogColor; uniform float fogDensity; varying vec3 vFogView;\n${GLSL_ATMOS}${GLSL_FOG}\n#endif`,
+  fog_fragment: `#ifdef USE_FOG
+    vec3 fogDir = transpose(mat3(viewMatrix)) * vFogView;
+    gl_FragColor.rgb = applyHaze(gl_FragColor.rgb, fogDir, cameraPosition.y + fogDir.y, fogDensity);
+  #endif`,
+});
+
+const uTime = { value: 0 }, uWind = { value: CONFIG.wind };
+
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(700, 48, 24),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uTime },
+    vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec3 vDir; uniform float uTime; ${GLSL_ATMOS} ${GLSL_NOISE}
+      void main(){
+        vec3 d = normalize(vDir);
+        vec3 c = skyColor(d);
+        if (d.y > 0.02) {
+          vec2 p = d.xz / (d.y + 0.18) * 1.5 + uTime * 0.004;
+          float n = 0.0, a = 0.5;
+          for (int i = 0; i < 5; i++) { n += a * vnoise(p); p = p * 2.07 + 3.1; a *= 0.5; }
+          float cl = smoothstep(0.5, 0.82, n) * smoothstep(0.02, 0.28, d.y);
+          c = mix(c, vec3(1.0, 0.97, 0.91), cl * 0.6);
+        }
+        c += vec3(1.0, 0.9, 0.68) * smoothstep(0.9994, 0.9998, dot(d, SUN_DIR));
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  }));
+sky.renderOrder = -1;
+scene.add(sky);
+
+/* =====================================================================
+ * 6. 地形メッシュ
+ * ===================================================================== */
+{
+  const n = CONFIG.terrainSegments, geo = new THREE.PlaneGeometry(CONFIG.terrainSize, CONFIG.terrainSize, n, n).rotateX(-Math.PI / 2);
+  const p = geo.attributes.position, nor = geo.attributes.normal, col = new Float32Array(p.count * 3);
+  const N = new THREE.Vector3(), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), h = heightAt(x, z);
+    p.setY(i, h);
+    normalAt(x, z, N); nor.setXYZ(i, N.x, N.y, N.z);
+    groundColor(x, z, h, N.y, c).toArray(col, i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.computeBoundingSphere();
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  mat.onBeforeCompile = s => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvXZ = position.xz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vXZ;${GLSL_NOISE}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float g1 = vnoise(vXZ * 1.7), g2 = vnoise(vXZ * 6.3 + 9.0), g3 = vnoise(vXZ * 21.0);
+        float fade = exp(-length(vFogView) * 0.03);
+        diffuseColor.rgb *= 0.72 + 0.3 * g1 + 0.26 * mix(0.5, g2, 0.4 + 0.6 * fade) + 0.3 * (g3 - 0.5) * fade;`);
+  };
+  const terrain = new THREE.Mesh(geo, mat);
+  terrain.receiveShadow = true;
+  terrain.castShadow = true;
+  scene.add(terrain);
+}
+
+/* =====================================================================
+ * 7. 沢の水面
+ * ===================================================================== */
+{
+  const NZ = 440, NX = 18, W = 8, pos = [], dep = [], idx = [];
+  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+    const z = (j / NZ - 0.5) * CONFIG.terrainSize, x = streamX(z) + (i / NX - 0.5) * 2 * W;
+    pos.push(x, 0, z); dep.push(-heightAt(x, z));
+    if (i < NX && j < NZ) { const a = j * (NX + 1) + i, b = a + NX + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1));
+  geo.setIndex(idx);
+  const water = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { uTime, uDensity: { value: CONFIG.fogDensity } },
+    vertexShader: `attribute float aDepth; varying float vD; varying vec3 vP;
+      void main(){ vD = aDepth; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float uTime, uDensity; varying float vD; varying vec3 vP; ${GLSL_ATMOS} ${GLSL_FOG} ${GLSL_NOISE}
+      float wave(vec2 p){                          // 向きを変えたノイズを重ね、格子状の模様を消す
+        p.y -= uTime * 0.7;
+        vec2 a = mat2(0.80, 0.60, -0.60, 0.80) * p, b = mat2(0.35, -0.94, 0.94, 0.35) * p, c = mat2(0.96, 0.28, -0.28, 0.96) * p;
+        return 0.65 * vnoise(a * 1.1 + uTime * 0.2) + 0.5 * vnoise(b * 1.9 - uTime * 0.25) + 0.3 * vnoise(c * 4.1 + uTime * 0.4);
+      }
+      void main(){
+        if (vD < -0.02) discard;
+        vec3 toP = vP - cameraPosition, V = normalize(toP);
+        float e = 0.08, w = wave(vP.xz), k = 0.16 / (1.0 + length(toP) * 0.02);
+        vec3 N = normalize(vec3((w - wave(vP.xz + vec2(e, 0.0))) / e * k, 1.0, (w - wave(vP.xz + vec2(0.0, e))) / e * k));
+        vec3 R = reflect(V, N); R.y = abs(R.y);
+        float fres = 0.04 + 0.96 * pow(1.0 - max(dot(-V, N), 0.0), 5.0);
+        // 低い角度の反射には、両岸の森の暗い緑が映り込む
+        vec3 refl = mix(vec3(0.17, 0.22, 0.12), skyColor(R), smoothstep(0.12, 0.55, R.y + (w - 0.7) * 0.15));
+        vec3 body = mix(vec3(0.30, 0.31, 0.20), vec3(0.09, 0.17, 0.14), smoothstep(0.0, 1.1, vD));
+        vec3 c = mix(body, refl, clamp(fres + 0.12, 0.0, 1.0));
+        c += vec3(1.0, 0.88, 0.62) * pow(max(dot(R, SUN_DIR), 0.0), 220.0) * 0.9;
+        float foam = smoothstep(0.16, 0.0, vD + (w - 0.75) * 0.14);
+        c = mix(c, vec3(0.80, 0.82, 0.74), foam * 0.4);
+        float a = smoothstep(-0.02, 0.10, vD) * mix(0.72, 0.95, smoothstep(0.0, 0.9, vD));
+        gl_FragColor = vec4(applyHaze(c, toP, 0.0, uDensity), a);
+      }`,
+  }));
+  scene.add(water);
+}
+
+/* =====================================================================
+ * 8. 植物・岩のジオメトリ生成
+ * ===================================================================== */
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const UP = V(0, 1, 0);
+
+class Builder {
+  constructor() { this.p = []; this.n = []; this.c = []; this.s = []; this.l = []; }
+  // sway=風で揺れる量、leaf=1なら葉（逆光で透ける）
+  vert(p, n, c, k, sway, leaf) {
+    this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z);
+    this.c.push(c.r * k, c.g * k, c.b * k); this.s.push(sway); this.l.push(leaf);
+  }
+  tube(pts, radii, sides, col, swayFn, band) {
+    const rings = pts.map((p, i) => {
+      const t = pts[Math.min(i + 1, pts.length - 1)].clone().sub(pts[Math.max(i - 1, 0)]).normalize();
+      const a = Math.abs(t.y) > 0.9 ? V(1, 0, 0) : UP;
+      const u = V().crossVectors(t, a).normalize(), w = V().crossVectors(t, u);
+      return Array.from({ length: sides + 1 }, (_, k) => {
+        const f = (k % sides) / sides * Math.PI * 2;
+        const n = u.clone().multiplyScalar(Math.cos(f)).addScaledVector(w, Math.sin(f));
+        return { p: p.clone().addScaledVector(n, radii[i]), n, k: 0.82 + 0.3 * ((k % sides) % 2) };
+      });
+    });
+    for (let i = 0; i < rings.length - 1; i++) {
+      const shade = band ? band(i) : 1;
+      for (let k = 0; k < sides; k++) {
+        const a = rings[i][k], b = rings[i][k + 1], c = rings[i + 1][k], d = rings[i + 1][k + 1];
+        for (const q of [a, b, c, b, d, c]) this.vert(q.p, q.n, col, q.k * shade, swayFn(q.p), 0);
+      }
+    }
+  }
+  build() {
+    const g = new THREE.BufferGeometry();
+    for (const [name, arr, n] of [['position', this.p, 3], ['normal', this.n, 3], ['color', this.c, 3], ['aSway', this.s, 1], ['aLeaf', this.l, 1]])
+      g.setAttribute(name, new THREE.Float32BufferAttribute(arr, n));
+    return g;
+  }
+}
+
+// 羽状の枝：針葉樹の枝とシダの葉の両方に使う
+function addFrond(b, { base, yaw, len, rise, droop, width, pairs, col, nrm, k0, k1, sway, hang = 0.28 }) {
+  const dir = V(Math.cos(yaw), 0, Math.sin(yaw)), side = V(-dir.z, 0, dir.x);
+  const at = u => base.clone().addScaledVector(dir, len * u).addScaledVector(UP, len * (rise * u - droop * u * u));
+  for (let i = 0; i < pairs; i++) {
+    const u0 = i / pairs, u1 = (i + 1.25) / pairs, a = at(u0), c = at(Math.min(u1, 1));
+    const w = len * width * (1 - u0 * 0.82) * (i ? 1 : 0.6) * rr(0.8, 1.15);
+    for (const sgn of [-1, 1]) {
+      const tip = at(Math.min(u0 + 1.7 / pairs, 1.06)).addScaledVector(side, sgn * w); tip.y -= w * hang;
+      const n = nrm.clone().addScaledVector(side, sgn * 0.3).normalize(), ka = lerp(k0, k1, u0), kt = lerp(k0, k1, Math.min(u0 + 0.45, 1));
+      b.vert(a, n, col, ka, sway(a), 1); b.vert(tip, n, col, kt, sway(tip), 1); b.vert(c, n, col, ka, sway(c), 1);
+    }
+  }
+}
+
+function makeConifer(low) {
+  const b = new Builder(), H = 14, sway = p => (Math.max(p.y, 0) / H) ** 2 * 0.24;
+  const bark = C('#6a5443'), leaf = C('#3f6136');
+  const lean = V(rr(-0.25, 0.25), 0, rr(-0.25, 0.25));
+  const axis = y => V(lean.x * (y / H) ** 2, y, lean.z * (y / H) ** 2);
+  const ys = low ? [-0.8, H * 0.95] : [-0.8, 0.5, 3, 7, H * 0.97];
+  b.tube(ys.map(axis), ys.map(y => Math.max(0.02, 0.27 * (1 - y / H) + (y < 0 ? 0.12 : 0))), low ? 4 : 7, bark, sway);
+  const whorls = low ? 13 : 26, y0 = rr(1.5, 2.6), slim = rr(0.2, 0.26);
+  for (let i = 0; i < whorls; i++) {
+    const t = i / (whorls - 1), y = lerp(y0, H * 0.965, t ** 0.93);
+    const R = H * slim * (1 - t) ** 0.82 * sstep(-0.18, 0.12, t) + 0.28;
+    const count = Math.round(lerp(low ? 6 : 9, low ? 3 : 4, t)), off = rnd() * 6.28;
+    for (let k = 0; k < count; k++) {
+      const yaw = off + (k + rr(-0.22, 0.22)) / count * Math.PI * 2;
+      const nrm = V(Math.cos(yaw) * 0.85, 0.62, Math.sin(yaw) * 0.85).normalize();
+      const base = axis(y); base.y += rr(-0.15, 0.15);
+      addFrond(b, {
+        base, yaw, len: R * rr(0.78, 1.14), rise: lerp(0.02, 0.5, t), droop: lerp(0.42, 0.25, t),
+        hang: 0.75, width: low ? 0.72 : 0.5, pairs: low ? 2 : 5, col: leaf, nrm, k0: 0.42, k1: lerp(1.05, 1.35, t), sway,
+      });
+    }
+  }
+  const top = axis(H * 0.94);                                  // 梢
+  for (let k = 0; k < 3; k++) addFrond(b, { base: top, yaw: k * 2.1, len: 0.5, rise: 1.7, droop: 0, width: 0.3, pairs: 2, col: leaf, nrm: V(0, 1, 0), k0: 0.9, k1: 1.3, sway });
+  return b.build();
+}
+
+// 葉のかたまり：小さな菱形の葉を楕円体の表面付近に散らす
+function addLeafClump(b, { c, r, count, size, col, crown, sway, floor = -1 }) {
+  for (let i = 0; i < count; i++) {
+    const y = rr(floor, 1), a = rnd() * 6.283, q = Math.sqrt(1 - y * y), d = V(Math.cos(a) * q, y, Math.sin(a) * q);
+    const rad = Math.cbrt(rr(0.28, 1)), p = d.clone().multiply(r).multiplyScalar(rad).add(c);
+    const n = d.clone().multiplyScalar(0.65).add(p.clone().sub(crown).normalize().multiplyScalar(0.6)); n.y += 0.25; n.normalize();
+    const face = d.clone().add(V(rr(-1, 1), rr(-0.6, 1), rr(-1, 1)).multiplyScalar(0.75)).normalize();
+    const u = V().crossVectors(face, V(rr(-1, 1), rr(-1, 1), rr(-1, 1))).normalize(), w = V().crossVectors(face, u);
+    const s = size * rr(0.7, 1.3), k = (0.45 + 0.55 * rad) * lerp(0.66, 1.16, d.y * 0.5 + 0.5) * rr(0.85, 1.15), sw = sway(p);
+    const A = p.clone().addScaledVector(u, -s), B = p.clone().addScaledVector(w, s * 0.55), D = p.clone().addScaledVector(u, s), E = p.clone().addScaledVector(w, -s * 0.55);
+    for (const q2 of [A, B, D, A, D, E]) b.vert(q2, n, col, k, sw, 1);
+  }
+}
+
+function makeBroadleaf(low, birch) {
+  const b = new Builder(), H = birch ? 11.5 : 10.5, sway = p => (Math.max(p.y, 0) / H) ** 2 * (birch ? 0.34 : 0.24);
+  const bark = C(birch ? '#cfcabb' : '#66533f'), leaf = C(birch ? '#7f9438' : '#5c7c31');
+  const bx = rr(-0.6, 0.6), bz = rr(-0.6, 0.6), topY = H * (birch ? 0.86 : 0.6);
+  const axis = t => V(bx * t * t + 0.12 * Math.sin(t * 5), lerp(-0.7, topY, t), bz * t * t);
+  const R0 = birch ? 0.15 : 0.28, N = low ? 2 : (birch ? 12 : 7);
+  const pts = [], rad = [];
+  for (let i = 0; i <= N; i++) { const t = i / N; pts.push(axis(t)); rad.push(R0 * (1 - 0.72 * t) * (1 + 0.7 * Math.exp(-t * 14))); }
+  b.tube(pts, rad, low ? 4 : 7, bark, sway, birch ? i => (i % 3 === 2 ? 0.42 : 1) : null);
+
+  const crown = V(bx * 0.8, H * (birch ? 0.62 : 0.66), bz * 0.8), n = birch ? 9 : 10, clumps = [];
+  for (let i = 0; i < n; i++) {
+    const f = i / (n - 1), a = i * 2.4 + rr(-0.3, 0.3);
+    const y = birch ? lerp(0.36, 0.94, f) * H : lerp(0.48, 0.92, f) * H;
+    const out = (birch ? 1.25 : 2.7) * Math.sin(Math.PI * lerp(0.36, 0.96, f)) ** 0.8 * rr(0.75, 1.1);
+    const c = V(crown.x + Math.cos(a) * out, y + rr(-0.3, 0.3), crown.z + Math.sin(a) * out);
+    const s = (birch ? 1.12 : 1.72) * rr(0.82, 1.15) * (1 - 0.25 * f);
+    clumps.push(c);
+    addLeafClump(b, { c, r: V(s * 1.12, s * (birch ? 0.95 : 0.78), s * 1.12), count: low ? 26 : (birch ? 135 : 240), size: low ? 0.52 : (birch ? 0.175 : 0.205), col: leaf, crown, sway });
+  }
+  if (!low) for (const c of clumps) {                          // 幹から葉のかたまりへ伸びる枝
+    const t = clamp((c.y - H * 0.2) / topY, 0.38, 0.97), s = axis(t), m = s.clone().lerp(c, 0.55); m.y -= 0.25;
+    b.tube([s, m, c], [R0 * 0.34, R0 * 0.2, 0.02], 4, bark, sway);
+  }
+  return b.build();
+}
+
+function makeShrub() {
+  const b = new Builder(), leaf = C('#56752f'), sway = p => Math.max(p.y, 0) * 0.035, n = 4 + Math.floor(rnd() * 3), crown = V(0, 0.3, 0);
+  for (let i = 0; i < n; i++) {
+    const a = i / n * 6.28 + rr(-0.4, 0.4), o = i ? rr(0.35, 0.75) : 0, s = rr(0.45, 0.68), c = V(Math.cos(a) * o, s * 0.75, Math.sin(a) * o);
+    addLeafClump(b, { c, r: V(s, s * 0.9, s), count: 85, size: 0.095, col: leaf, crown, sway, floor: -0.75 });
+    b.tube([V(0, -0.2, 0), c], [0.03, 0.01], 3, C('#5b4836'), () => 0);
+  }
+  return b.build();
+}
+
+function makeFern() {
+  const b = new Builder(), n = 9, leaf = C('#668a33'), sway = p => Math.max(p.y, 0) * 0.06;
+  for (let i = 0; i < n; i++) {
+    const yaw = i / n * 6.28 + rr(-0.25, 0.25);
+    addFrond(b, { base: V(0, -0.03, 0), yaw, len: rr(0.65, 0.95), rise: 1.25, droop: 1.05, width: 0.21, pairs: 8, col: leaf,
+      nrm: V(Math.cos(yaw) * 0.25, 1, Math.sin(yaw) * 0.25), k0: 0.5, k1: 1.2, sway });
+  }
+  return b.build();
+}
+
+function makeGrass() {
+  const b = new Builder(), n = LOW ? 6 : 7, white = C('#ffffff');
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * 6.28, o = rr(0, 0.34), h = rr(0.24, 0.62), w = rr(0.014, 0.026), yaw = rnd() * 6.28, bend = rr(0.08, 0.3);
+    const x = Math.cos(a) * o, z = Math.sin(a) * o, sx = Math.cos(yaw) * w, sz = Math.sin(yaw) * w, dx = -Math.sin(yaw) * bend, dz = Math.cos(yaw) * bend;
+    const A = V(x - sx, -0.05, z - sz), B = V(x + sx, -0.05, z + sz), D = V(x - sx * .75 + dx * .3, h * .55, z - sz * .75 + dz * .3), E = V(x + sx * .75 + dx * .3, h * .55, z + sz * .75 + dz * .3), T = V(x + dx, h, z + dz);
+    const put = (p, k, s) => b.vert(p, UP, white, k, s, 1);
+    put(A, .6, 0); put(B, .6, 0); put(D, 1.05, .05); put(B, .6, 0); put(E, 1.05, .05); put(D, 1.05, .05); put(D, 1.05, .05); put(E, 1.05, .05); put(T, 1.5, .16);
+  }
+  return b.build();
+}
+
+function makeRock() {
+  const g = new THREE.IcosahedronGeometry(1, 5), p = g.attributes.position, off = rr(0, 90), v = V();
+  const cuts = Array.from({ length: 9 }, () => ({ n: V(rr(-1, 1), rr(-0.5, 1), rr(-1, 1)).normalize(), d: rr(0.62, 0.9) }));
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    for (const c of cuts) { const e = v.dot(c.n) - c.d; if (e > 0) v.addScaledVector(c.n, -e * 0.92); }     // 平面で削って岩肌の面を作る
+    v.multiplyScalar(1 + 0.13 * noise(v.x * 1.7 + off, v.y * 1.7, v.z * 1.7) + 0.05 * noise(v.x * 5 + off, v.y * 5, v.z * 5));
+    p.setXYZ(i, v.x, v.y * 0.74, v.z);
+  }
+  g.computeVertexNormals();                                    // 頂点非共有なので面ごとの法線になる
+  const nor = g.attributes.normal, col = [], c = new THREE.Color(), stone = C('#8b877b'), moss = C('#4a5a2b');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), m = noise(x * 2.4 + off, y * 2.4, z * 2.4);
+    c.copy(stone).multiplyScalar((0.85 + 0.3 * noise(x * 4, y * 9, z * 4 + off)) * lerp(0.6, 1.05, sstep(-0.6, 0.3, y)));
+    c.lerp(moss, sstep(0.45, 0.95, nor.getY(i) + m * 0.9) * 0.7);
+    col.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.deleteAttribute('uv');
+  return g;
+}
+
+/* =====================================================================
+ * 9. 植物用マテリアル（風の揺れ＋逆光の透過）
+ * ===================================================================== */
+function plantMaterial({ glow, grass = false }) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  m.customProgramCacheKey = () => `plant${glow}${grass}`;
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { uTime, uWind });
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute float aSway, aLeaf; uniform float uTime, uWind; varying float vLeaf;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vLeaf = aLeaf;
+        #ifdef USE_INSTANCING
+          vec3 org = instanceMatrix[3].xyz;
+          ${grass ? `transformed *= 1.0 - smoothstep(${(CONFIG.grassFar * 0.6).toFixed(1)}, ${CONFIG.grassFar.toFixed(1)}, distance(org, cameraPosition));` : ''}
+          float ph = dot(org.xz, vec2(0.11, 0.07));
+          float gust = 0.55 + 0.45 * sin(uTime * 0.45 - ph * 0.6);
+          float w = (sin(uTime * 1.25 - ph) + 0.35 * sin(uTime * 3.1 + ph * 3.0 + position.y * 1.3) + 0.7) * gust * aSway * uWind;
+          vec3 windObj = normalize(transpose(mat3(instanceMatrix)) * vec3(0.8, 0.0, 0.6));
+          transformed += windObj * w;
+          transformed += aLeaf * aSway * uWind * 0.12 * sin(uTime * 5.0 + position.zxy * 9.0 + ph);
+        #endif`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vLeaf;')
+      // 裏面でも法線を反転させず、葉のかたまり全体が丸く陰影づくようにする
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
+      .replace('#include <opaque_fragment>', `
+        float back = pow(max(dot(normalize(vFogView), (viewMatrix * vec4(SUN_DIR, 0.0)).xyz), 0.0), 3.0);
+        outgoingLight += diffuseColor.rgb * vec3(1.0, 0.92, 0.45) * (${glow.toFixed(2)} * back * vLeaf);
+        #include <opaque_fragment>`);
+  };
+  return m;
+}
+
+/* =====================================================================
+ * 10. 配置
+ * ===================================================================== */
+// 区画ごとにInstancedMeshへまとめる（画面外の区画は描画されない）
+function plant(geos, material, items, { cell = 60, cast = true, receive = true } = {}) {
+  const groups = new Map(), out = [], m = new THREE.Matrix4();
+  for (const it of items) {
+    const key = `${it.g}|${Math.floor(it.x / cell)}|${Math.floor(it.z / cell)}`;
+    (groups.get(key) ?? groups.set(key, []).get(key)).push(it);
+  }
+  for (const list of groups.values()) {
+    const mesh = new THREE.InstancedMesh(geos[list[0].g], material, list.length);
+    list.forEach((it, i) => { mesh.setMatrixAt(i, m.compose(V(it.x, it.y, it.z), it.q, it.s)); mesh.setColorAt(i, it.c); });
+    mesh.castShadow = cast; mesh.receiveShadow = receive;
+    mesh.computeBoundingSphere();
+    scene.add(mesh); out.push(mesh);
+  }
+  return out;
+}
+const yawQ = (tilt = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(rr(-tilt, tilt), rnd() * 6.283, rr(-tilt, tilt), 'YXZ'));
+const tint = (v, warm = 0) => new THREE.Color(1 + rr(-v, v) + warm, 1 + rr(-v, v), 1 + rr(-v, v) - warm);
+
+// 近くに物があるかを調べる空間ハッシュ
+const grid = new Map(), GC = 5, gk = (x, z) => `${Math.floor(x / GC)},${Math.floor(z / GC)}`;
+const occupy = (x, z, r) => { const k = gk(x, z); (grid.get(k) ?? grid.set(k, []).get(k)).push([x, z, r]); };
+function free(x, z, r) {
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++)
+    for (const o of grid.get(gk(x + i * GC, z + j * GC)) ?? []) if (Math.hypot(o[0] - x, o[1] - z) < r + o[2]) return false;
+  return true;
+}
+const inDisc = R => { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * R; return [Math.cos(a) * r, Math.sin(a) * r]; };
+
+function buildForest() {
+  const N = V(), plantMat = plantMaterial({ glow: 0.55 });
+
+  // --- 木：標高が高い場所は針葉樹、谷に近い場所は広葉樹と白樺が多い ---
+  const kinds = [];                                            // 0-2:針葉樹 3-4:広葉樹 5-6:白樺
+  for (const low of [false, true]) kinds.push([0, 1, 2].map(() => makeConifer(low)), [0, 1].map(() => makeBroadleaf(low, false)), [0, 1].map(() => makeBroadleaf(low, true)));
+  const hi = kinds.slice(0, 3).flat(), lo = kinds.slice(3).flat(), near = [], far = [], sp = CONFIG.treeSpacing, F = CONFIG.forestRadius;
+  for (let gx = -F; gx < F; gx += sp) for (let gz = -F; gz < F; gz += sp) {
+    const x = gx + rr(0, sp), z = gz + rr(0, sp), r = Math.hypot(x, z), d = Math.abs(x - streamX(z));
+    if (r > F || d < 7.5) continue;
+    const h = heightAt(x, z), ny = normalAt(x, z, N).y, f = forestAt(x, z);
+    if (ny < 0.62 || rnd() > lerp(0.05, 0.74, f) * sstep(6, 15, d) + 0.45 * sstep(75, 125, r)) continue;
+    if (!free(x, z, 1.15)) continue;
+    const con = rnd() < clamp(0.22 + h * 0.034 + noise(x * 0.03, z * 0.03, 20) * 0.9, 0.06, 0.95);
+    const g = con ? Math.floor(rnd() * 3) : (noise(x * 0.04, z * 0.04, 33) > 0.08 ? 5 : 3) + (rnd() < 0.5 ? 0 : 1);
+    const s = (con ? rr(0.6, 1.3) : rr(0.72, 1.22)) * (rnd() < 0.14 ? 0.5 : 1), y = rr(0.9, 1.12);
+    occupy(x, z, 0.5 * s);
+    (r < CONFIG.nearRadius ? near : far).push({ g, x, y: h - 0.05, z, q: yawQ(0.035), s: V(s, s * y, s), c: tint(0.12, con ? 0 : rr(-0.03, 0.16)) });
+  }
+  plant(hi, plantMat, near);
+  plant(lo, plantMat, far, { cell: 90, cast: false, receive: false });
+
+  // --- 岩：斜面と沢沿いに多く、大岩の周りに小石が集まる ---
+  const rockGeos = [0, 1, 2, 3, 4].map(makeRock), rocks = [];
+  const addRock = (x, z, s) => {
+    const h = heightAt(x, z);
+    rocks.push({ g: Math.floor(rnd() * 5), x, y: h + s * 0.12, z, q: yawQ(0.22), s: V(s * rr(0.8, 1.3), s * rr(0.7, 1.1), s * rr(0.8, 1.3)), c: tint(0.05).multiplyScalar(rr(0.82, 1.12)) });
+    occupy(x, z, s * 0.9);
+  };
+  for (let i = 0, tries = 0; i < CONFIG.rocks && tries < 40000; tries++) {
+    let [x, z] = inDisc(125);
+    if (rnd() < 0.34) x = streamX(z) + rr(3, 8.5) * (rnd() < 0.5 ? -1 : 1);
+    const d = Math.abs(x - streamX(z)), ny = normalAt(x, z, N).y;
+    if (d < 2.6 || rnd() > 0.05 + sstep(0.93, 0.76, ny) * 0.6 + sstep(10, 5, d) * 0.6 + sstep(0.25, 0.45, noise(x * 0.06, z * 0.06, 50)) * 0.5) continue;
+    const s = 0.22 + 1.75 * rnd() ** 3.4;
+    if (!free(x, z, s * 0.9)) continue;
+    addRock(x, z, s); i++;
+    if (s > 0.8) for (let k = 0; k < 5; k++) { const a = rnd() * 6.28, o = s * rr(1.2, 2.2); addRock(x + Math.cos(a) * o, z + Math.sin(a) * o, rr(0.1, 0.3) * s); i++; }
+  }
+  plant(rockGeos, new THREE.MeshLambertMaterial({ vertexColors: true }), rocks);
+
+  // --- 低木とシダ：低木は林縁、シダは森の中と水辺を好む ---
+  const scatter = (count, radius, gap, prob, make) => {
+    const list = [];
+    for (let t = 0; list.length < count && t < count * 30; t++) {
+      const [x, z] = inDisc(radius), d = Math.abs(x - streamX(z)), h = heightAt(x, z);
+      if (h < 0.4 || normalAt(x, z, N).y < 0.72 || rnd() > prob(forestAt(x, z), d, x, z) || !free(x, z, gap)) continue;
+      list.push(make(x, z, h));
+    }
+    return list;
+  };
+  const shrubs = scatter(CONFIG.shrubs, 115, 0.55, (f, d, x, z) => (0.12 + 0.75 * (1 - Math.abs(f * 2 - 1))) * sstep(-0.1, 0.25, noise(x * 0.08, z * 0.08, 60)) + sstep(12, 6, d) * 0.12,
+    (x, z, h) => { const s = rr(0.55, 1.45); occupy(x, z, s * 0.6); return { g: Math.floor(rnd() * 3), x, y: h - 0.05, z, q: yawQ(0.08), s: V(s, s * rr(0.8, 1.15), s), c: tint(0.12, rr(-0.02, 0.14)) }; });
+  plant([0, 1, 2].map(makeShrub), plantMat, shrubs);
+  const ferns = scatter(CONFIG.ferns, 100, 0.2, (f, d, x, z) => (0.1 + f * 0.7) * sstep(-0.05, 0.3, noise(x * 0.11, z * 0.11, 70)) + sstep(11, 6, d) * 0.15,
+    (x, z, h) => { const s = rr(0.6, 1.35); return { g: Math.floor(rnd() * 2), x, y: h, z, q: yawQ(0.12), s: V(s, s, s), c: tint(0.12) }; });
+  plant([0, 1].map(makeFern), plantMat, ferns, { cast: false });
+
+  // --- 草：開けた場所ほど密に、地面と同じ系統の色で生やす ---
+  const q = new THREE.Quaternion(), col = new THREE.Color();
+  const grass = scatter(CONFIG.grass, 112, 0.02, (f, d, x, z) => lerp(1, 0.32, f) * (0.55 + 0.45 * sstep(-0.3, 0.2, noise(x * 0.16, z * 0.16, 80))),
+    (x, z, h) => {
+      const s = rr(0.65, 1.35); normalAt(x, z, N); groundColor(x, z, h, N.y, col);
+      q.setFromUnitVectors(UP, N);
+      return { g: Math.floor(rnd() * 3), x, y: h, z, q: q.clone().multiply(yawQ()), s: V(s * 1.15, s, s * 1.15), c: col.clone().lerp(PAL.meadow, 0.45).multiplyScalar(rr(0.95, 1.4)) };
+    });
+  return plant([0, 1, 2].map(makeGrass), plantMaterial({ glow: 0.4, grass: true }), grass, { cell: 28, cast: false });
+}
+
+/* =====================================================================
+ * 11. 実行とアニメーション
+ * ===================================================================== */
+const $ = id => document.getElementById(id);
+
+function keepCameraInScene() {
+  const t = controls.target, r = Math.hypot(t.x, t.z), R = 72;
+  if (r > R) { const k = R / r - 1, dx = t.x * k, dz = t.z * k; t.x += dx; t.z += dz; camera.position.x += dx; camera.position.z += dz; }
+  const dy = (heightAt(t.x, t.z) + 4.5 - t.y) * 0.06;          // 注視点を地形の起伏に沿わせる
+  t.y += dy; camera.position.y += dy;
+  const p = camera.position, cr = Math.hypot(p.x, p.z);
+  if (cr > 118) { p.x *= 118 / cr; p.z *= 118 / cr; }
+  p.y = Math.max(p.y, Math.max(heightAt(p.x, p.z), 0) + 1.5);  // 地面と水面の下に潜らせない
+}
+
+setTimeout(() => {                                             // 「生成中」の表示を先に描かせる
+  const grassMeshes = buildForest();
+  const clock = new THREE.Clock();
+
+  // 太陽も木の位置も固定なので、影は1回だけ描いて使い回す
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+
+  renderer.setAnimationLoop(() => {
+    uTime.value += Math.min(clock.getDelta(), 0.1);
+    controls.update();
+    keepCameraInScene();
+    camera.lookAt(controls.target);
+    sky.position.copy(camera.position);
+    for (const m of grassMeshes) m.visible = m.boundingSphere.center.distanceTo(camera.position) < CONFIG.grassFar + m.boundingSphere.radius;
+    renderer.render(scene, camera);
+    if (!window.__forestReady) {
+      window.__forestReady = true;
+      window.__forest = { renderer, scene, camera, controls };  // コンソールからの調整用
+      $('msg').classList.add('off'); $('hint').classList.remove('off');
+      setTimeout(() => $('hint').classList.add('off'), 9000);
+    }
+  });
+}, 60);
+
+controls.addEventListener('start', () => setTimeout(() => $('hint').classList.add('off'), 1200));
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
